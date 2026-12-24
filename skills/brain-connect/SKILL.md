@@ -78,7 +78,7 @@ manifest is left exactly as it is on that machine**, which is what preserves the
 
 - Belongs in the manifest: `permissions.defaultMode`, `model`, `effortLevel`, `skillOverrides`,
   `enabledPlugins`, `extraKnownMarketplaces`, `worktree.baseRef`, and UI prefs (`theme`, `tui`).
-- **`worktree.baseRef: "head"`** makes Claude-isolated worktrees (team-workflow Designers) branch
+- **`worktree.baseRef: "head"`** makes Claude-isolated worktrees branch
   from local `HEAD`. The default `fresh` branches from `origin/<default>` and drops a feature
   branch's unpushed commits.
 - **`enabledPlugins` without `extraKnownMarketplaces` is vacuous** — a plugin toggle for a

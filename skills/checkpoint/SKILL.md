@@ -54,15 +54,13 @@ Persist work state for cross-session recovery. Checkpoints capture everything ne
 │       ├── latest.md                  # newest checkpoint (overwritten)
 │       ├── checkpoint-20260416-1430.md
 │       └── ...                        # timestamped, max 10
-├── runs/<plan-id>.json                # one /team or /team-run record per plan (see below)
+├── runs/<plan-id>.json                # optional per-plan run record
 └── learnings/<topic>.md               # shared across sessions (continuous-learning)
 ```
 
 - Paths in this skill and in hook messages are relative to that primary tree. Write with the absolute path (`<primary tree>/.claude/session-state/…`), never a relative one: an agent whose cwd is a subfolder (for example `.claude/project-profile/`) would otherwise create a stray nested `.claude/session-state/` there.
 - Before the first write, make sure the project's `.gitignore` carries `.claude/session-state/`; append the line if it is missing and tell the user.
 - `$CLAUDE_CODE_SESSION_ID` is set in every Bash tool and hook subprocess and equals the hook input's `session_id`. It survives `--resume`/`--continue` and changes on `/clear`, so a cleared session starts a new folder.
-- Team workflow phase checkpoints go in the orchestrator's own `checkpoints/` with a prefix: `phase1-baseline.md`, `phase3-worktree-auth.md`.
-- `runs/<plan-id>.json` (`<plan-id>` = the plan filename stem) is **orchestrator-only** (Designers/Testers never write it). It carries `owner_session`; a session that is not the owner reads it but MUST NOT write it — ask the user first, and change the owner only when the user asks to take the run over (`/checkpoint` restore or `/take-over`). Schema: `team-workflow/SKILL.md` → "State Tracking".
 - Folders under `sessions/` with no file newer than 14 days are deleted at SessionEnd. `runs/` and `learnings/` are never pruned by hooks. Lessons worth keeping move to `_docs/reference/` (continuous-learning → Promote).
 
 ## Save Checkpoint
@@ -85,9 +83,8 @@ When user runs `/checkpoint save [title]` or when explicitly asked:
 Hooks snapshot the session's own `current.md` at these events:
 - **SessionEnd**: `session-end.sh`, once when the session terminates
 - **Pre-Compact**: `pre-compact.sh`, before compression (silent — Claude gets no turn before compacting)
-- **Phase Completion**: the team workflow saves after each phase
 
-After compaction, `session-compact.sh` (SessionStart `compact`) puts `current.md` and any team run this session owns back into Claude's context.
+After compaction, `session-compact.sh` (SessionStart `compact`) puts `current.md` back into Claude's context.
 
 The `Stop` hook (after every reply) does not touch session state.
 
@@ -128,17 +125,6 @@ Options:
   ls -1t sessions/<session_id>/checkpoints/checkpoint-*.md | tail -n +11 | xargs rm -f
   ```
 - `latest.md` is never auto-cleaned (always available)
-
-## Integration with Team Workflow
-
-| Workflow Event | Checkpoint Name | Content |
-|----------------|----------------|---------|
-| Plan finalized (Phase 1) | `phase1-baseline.md` | Plan summary + file assignments |
-| Designer completes (Phase 3) | `phase3-worktree-{name}.md` | Implementation report + test results |
-| All worktrees merged | `phase3-integration.md` | Merged state + any conflicts resolved |
-| Verification pass (Phase 4) | `phase4-verified.md` | Full verification results |
-| Before PR (Phase 5) | `phase5-final-gate.md` | Security review + ship decision |
-| **Every** phase transition | `.claude/session-state/runs/<plan-id>.json` (not a checkpoint file — a live record) | `runId`, `owner_session`, `updated_at`, `phase`, `retries`, `globalCycle`, `escalations[]`, `designerAssignments[]` — written on **every** transition, not just per-phase-completion. Schema + read/write contract: `team-workflow/SKILL.md` → "State Tracking"; routing rules that produce these writes: `team-workflow/resources/escalation.md` |
 
 ## Quick Reference
 

@@ -1,10 +1,10 @@
 ---
-description: "Meta-Prompt — compile a raw context dump into a self-contained prompt for a cold context: a new session, a /team-run task string, a subagent, another tool, or a running agent session (brief file + one-line send). Output is a portable prompt, not a design doc."
+description: "Meta-Prompt — compile a raw context dump into a self-contained prompt for a cold context: a new session, a task brief, a subagent, another tool, or a running agent session (brief file + one-line send). Output is a portable prompt, not a design doc."
 ---
 
 # Meta-Prompt — context dump → portable prompt
 
-Turn an unrefined brain-dump into a **self-contained prompt** for a cold context. This is a **prompt compiler**, not a planner: it produces a prompt, not a design doc, and does NOT run the full `brainstorm` skill (whose output is a `_docs` design doc + team handoff — the wrong artifact here).
+Turn an unrefined brain-dump into a **self-contained prompt** for a cold context. This is a **prompt compiler**, not a planner: it produces a prompt, not a design doc, and does NOT run the full `brainstorm` skill (whose output is a `_docs` design doc — the wrong artifact here).
 
 Speed is the point: the user dumps raw, the compiler fills gaps and sharpens. Each conditional block below applies only when its trigger holds; a short paste-target prompt skips all of them.
 
@@ -32,7 +32,7 @@ Speed is the point: the user dumps raw, the compiler fills gaps and sharpens. Ea
    - **Final report format** — same trigger as gated stages. Per stage: **done** (evidence path + command run) / **done, unverified** (what was not checked and why) / **not done** (reason). Anything only the user can check (real device, feel, taste) is listed as unverified with a check order.
    - **Resume rule** — trigger: the run is long enough to compact or restart. Name a progress file in the target repo (e.g. `docs/PROGRESS.md`), updated after each stage with finished stages, next step, decisions, blockers; on resume the receiver re-reads the prompt file and the progress file first. The receiver never edits the prompt file.
 6. **Deliver** by target:
-   - **Paste target** (chat, `/team-run` string, subagent prompt, or any prompt the user will paste themselves) — output the prompt in one fenced block; offer to save it to the scratchpad.
+   - **Paste target** (chat, task string, subagent prompt, or any prompt the user will paste themselves) — output the prompt in one fenced block; offer to save it to the scratchpad.
    - **Running agent session** (another terminal, an Orca pane, tmux) — only a session the user named. Run the pre-send check below, write the prompt to a file inside the **target repo** (its docs convention; none → `docs/BRIEF.md`), send exactly one line — `Read <absolute path> and carry it out.` — through the `session-relay` skill (Claude → Claude: `SendMessage`; any leg with Codex: Orca mail), and report the file path with the delivery evidence that skill names (stored / started / answered).
    - Never write the prompt to the sending repo's `_docs/` — a throwaway prompt would pollute the docs lifecycle.
 
@@ -51,7 +51,7 @@ Read the receiving session's **working directory**, **permission mode**, and **w
 |--------|--------|
 | Fresh agentic session / another Claude Code | Dense, no length cap; point at real repo paths and existing patterns. Step 5 blocks apply. |
 | Running agent session (Orca, tmux, another CLI) | Same as above, delivered as a file + one-line send (step 6) with the pre-send check. |
-| `/team-run "…"` task string | One tight imperative paragraph — goal + constraints + done-condition. |
+| Task brief string | One tight imperative paragraph — goal + constraints + done-condition. |
 | Subagent prompt | Fully self-contained; add a structured output schema when a downstream gate consumes a field. |
 | Plain chatbot (ChatGPT / Claude.ai) | ≤ ~4000 chars, no repo assumptions, everything the model needs inlined. |
 | Image-gen / research | Short visual descriptors, or a framed research question with scope bounds. |

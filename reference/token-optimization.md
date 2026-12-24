@@ -9,7 +9,7 @@ Keep agent runs fast and focused without losing output quality. Pillars: model r
 
 ## 1. Model Routing
 
-Two tiers, chosen per dispatch. In the team workflow the Leader writes the choice for every role into the plan's **Team Composition**, and the orchestrator applies it. Name tiers by alias only (`sonnet`, `opus`) — never a model version, so a model release changes nothing here.
+Two tiers, chosen per dispatch. Name tiers by alias only (`sonnet`, `opus`) — never a model version, so a model release changes nothing here.
 
 Use **`sonnet`** only when **all three** hold; otherwise use **`opus`**:
 
@@ -21,7 +21,7 @@ When you are not sure a condition holds, use `opus`. Re-dispatch on `opus` when 
 
 Applying it:
 
-- **Standard `Agent()`**: pass `model` on every call; it overrides the agent's frontmatter. Frontmatter defaults: `team-leader` is `inherit` (it follows the session model the user chose); every other agent is `opus`, so a call without `model` lands on the "otherwise" tier.
+- **Standard `Agent()`**: pass `model` on every call; omit it only when inheriting the session model.
 - **Ultracode `agent()`**: pass `opts.model` the same way. `opts.agentType` does not apply the agent's frontmatter tier, so always pass `opts.model`.
 - The `opus` alias resolves to the session's own model when the session already runs on Opus (including a `[1m]` context suffix).
 

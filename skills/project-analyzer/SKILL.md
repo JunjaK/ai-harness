@@ -1,11 +1,11 @@
 ---
 name: project-analyzer
-description: "Analyze project structure, conventions, and patterns to generate a project profile. Use when /team-init is invoked or when team agents need to understand the codebase. Scans package.json, config files, source code patterns, and test setup to produce structured profiles in .claude/project-profile/."
+description: "Analyze project structure, conventions, and patterns to generate a project profile. Use when /team-init is invoked or when setting up .claude/project-profile/. Scans package.json, config files, source code patterns, and test setup to produce structured profiles."
 ---
 
 # Project Analyzer
 
-Scan the codebase and generate a structured project profile. Team workflow agents reference this profile to follow project conventions.
+Scan the codebase and generate a structured project profile in `.claude/project-profile/`. Harness skills and checks reference this profile to follow project conventions.
 
 ## Output Location
 
@@ -67,16 +67,16 @@ Follow template §10. Establish the other two document buckets alongside `_docs/
 
 Never overwrite an existing file. On `--update`, re-run this step but only create what is missing.
 
-## Seeded Mode (greenfield — G5 of `/team-new`)
+## Seeded Mode (greenfield — G5 of `greenfield-bootstrap`)
 
-Called by the `greenfield-bootstrap` skill (G5) on a freshly-scaffolded project. A bare official-CLI scaffold has no API/state code yet, so Steps 4 & 5 would normally mark `api-layer.md` and `state-management.md` as `⏭️ Skipped` — the OPPOSITE of what the first `/team-run` needs. Seeded Mode SCANS what exists and INJECTS the forward-looking decisions from the stack-decision doc.
+Called by the `greenfield-bootstrap` skill (G5) on a freshly-scaffolded project. A bare official-CLI scaffold has no API/state code yet, so Steps 4 & 5 would normally mark `api-layer.md` and `state-management.md` as `⏭️ Skipped` — the OPPOSITE of what the first feature needs. Seeded Mode SCANS what exists and INJECTS the forward-looking decisions from the stack-decision doc.
 
 **Trigger**: invoked with a path to the G2 **stack-decision doc** (`_docs/.../project-bootstrap-stack-decision.md`). Precondition: G4 scaffold + git first-commit already ran, so Step 9 `Profile-Generated-At` resolves to that SHA.
 
 **Two passes:**
 - **SCAN-fill** (real source on the scaffold): `stack.md` + `verify.json` (every baseline = 0 for greenfield), `structure.md`, `code-style.md` (formatter-config fallback if <5 files), `testing.md` (frameworks + agentic adapter, table-derived), `ui-components.md` (only if a UI lib was scaffolded), `index.md`. `deployment.md` → `⏭️ Skipped` (no CI/CD in a scaffold) is correct.
 - **INJECT-fill** (no scan source → from the decision doc), marked **`🌱 Seeded`**:
-  - `api-layer.md` — planned client + generated-vs-manual + generator/regen command + spec source + auth posture + base-URL env. *(The single most valuable injected doc — Architect-BE and Designers read it on the first `/team-run`.)*
+  - `api-layer.md` — planned client + generated-vs-manual + generator/regen command + spec source + auth posture + base-URL env.
   - `state-management.md` — planned library + intended store-scope patterns.
 
 **INPUT CONTRACT** — the stack-decision doc MUST carry: chosen framework + package manager; planned API client (generated-vs-manual, generator, regen command, auth, base-URL env); planned state library + store patterns; planned UI lib; planned test stack. *(Same contract the greenfield-bootstrap G2 step produces.)*
@@ -97,22 +97,20 @@ Seeded Mode is purely additive override rules; the skill never hard-errors on an
    - [date]: [what changed]
    ```
 
-## How Agents Use the Profile
+## How Skills Use the Profile
 
 ### Loading Strategy (progressive)
 
 1. **Always load**: `index.md` (summary + key conventions)
-2. **Load on demand** based on agent role:
+2. **Load on demand** based on the current task:
 
-| Agent | Files to load |
-|-------|--------------|
-| Leader | `index.md` + `structure.md` |
-| Architect FE | `structure.md` + `code-style.md` + `ui-components.md` + `state-management.md` |
-| Architect BE | `api-layer.md` + `structure.md` |
-| Architect Infra | `deployment.md` + `api-layer.md` |
-| UI/UX Master | `ui-components.md` + `code-style.md` |
-| Designer | `code-style.md` + `state-management.md` + `testing.md` |
-| Tester | `testing.md` + `structure.md` |
+| Concern | Files to load |
+|---------|---------------|
+| Build / verify / guardrails | `stack.md` + `verify.json` + `guardrails.json` |
+| UI & frontend | `structure.md` + `code-style.md` + `ui-components.md` + `state-management.md` |
+| Backend & contracts | `api-layer.md` + `structure.md` |
+| Testing & QA | `testing.md` + `structure.md` |
+| Deployment & CI | `deployment.md` + `api-layer.md` |
 
 ### Profile Files Are Best-Practice Defaults
 

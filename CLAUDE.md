@@ -40,12 +40,11 @@ Applies to all agents, skills, and direct use at the start of any task that chan
 | Security (secrets, injection, SQL) | `.claude/rules/security.md` |
 | `_docs/` plan-storage foldering | `.claude/rules/docs.md` |
 | Throwaway output layout (`_workspace/`, screenshots, E2E byproducts) | §Document Storage below + `e2e-testing` §Artifact Layout |
-| UI/UX design quality | `impeccable` plugin + the uiux/web agent definitions |
-| Code minimalism (YAGNI) | `coding-standards` §4 + architect/build-agent defs + `plan-review` → Phase 1 gate (design-time only; Phase 4 does NOT audit it) |
-| Escalation criteria + retry caps | `skills/team-workflow/resources/escalation.md` (per-phase retries max 3; global re-plan cycles max 3 → ABORT) |
-| Phase 4 quick verification + deferred QA | `skills/team-workflow/resources/escalation.md` → "Phase 4 verification outcomes"; `reference/verification-loop.md` → "Phase 4"; `/team-qa` for later scenario execution |
-| Phase-boundary evidence + document freshness | `skills/docs-lifecycle/SKILL.md` → "Evidence-driven updates during a team run"; `skills/wiki/SKILL.md` → "maintain after a code or document change" |
-| Parallelization, contract-sync, docs-lifecycle, checkpoint, … | the matching skill (loads on invoke) |
+| UI/UX design quality | `impeccable` plugin |
+| Code minimalism (YAGNI) | `coding-standards` §4 + `plan-review` |
+| Verification gates & evidence | `verify` skill (`verify.mjs`, `plant.mjs`) + `reference/verification-loop.md` |
+| Document freshness & wiki | `skills/docs-lifecycle/SKILL.md` + `skills/wiki/SKILL.md` |
+| Parallelization, contract-sync, deps, worktree, docs-lifecycle, checkpoint, … | the matching skill (loads on invoke) |
 
 **`reference/<name>.md` are documents, not skills** — `coding-standards`, `e2e-testing`, `verification-loop`, `plan-review`, `token-optimization`. A citation like "(`verification-loop` §Baseline & Net-New)" means **Read that file**; MUST NOT pass these names to the Skill tool. Rules that must fire unconditionally are inlined at their call sites.
 
@@ -80,15 +79,11 @@ When the runtime signals **ultracode** (or `CLAUDE_HARNESS_ULTRACODE=1`) AND `wo
 
 ## Command Routing
 
-Empty repo → `/team-new`. First time in an existing project → `/team-init` (MUST precede any `/team*`; running it on an empty repo yields a vacuous profile).
+Empty repo → `greenfield-bootstrap` skill. First time in an existing project → `/team-init` (running it on an empty repo yields a vacuous profile).
 
-A bug / test-failure / unexpected behavior you'd otherwise start guessing at, and it's solo-scope (not cross-cutting, root cause within <3 modules, no unplanned BE change) → `/debug`, which escalates to `/team` itself when it turns Fundamental. Resuming your own interrupted session → `/checkpoint`. Taking over a handed-off work-stream (a `_docs/handoff/` doc exists) → `/take-over`.
+A bug / test-failure / unexpected behavior you'd otherwise start guessing at → `/debug` (loads `debug` skill). Resuming your own interrupted session → `/checkpoint`. Taking over a handed-off work-stream (a `_docs/handoff/` doc exists) → `/take-over`.
 
-Task that modifies 3+ files / is cross-cutting (API+UI+state) / touches auth·payments·sensitive data / is user-facing → `/team` or `/team-run`. Architectural uncertainty → `/team-brainstorm` first.
-
-**Brainstorm routing** — any "brainstorm" / ideation / "let's design X" request routes by blast radius. Do NOT auto-invoke an externally auto-fired brainstorming skill; this instruction takes precedence over any plugin or hook that would.
-- Multi-file / cross-cutting / product feature / auth·payments·sensitive data / genuine architectural uncertainty → **`/team-brainstorm`**.
-- Solo / local / throwaway / this harness / a single bounded change → the **`brainstorm`** skill.
+**Brainstorm routing** — any "brainstorm" / ideation / "let's design X" request uses the harness **`brainstorm`** skill (do NOT auto-invoke an externally auto-fired brainstorming skill). Scale ceremony to blast radius: small bounded changes take a few sentences; multi-file / cross-cutting / auth·payments·sensitive data changes include `reference/plan-review.md` risk analysis.
 
 ---
 
@@ -133,9 +128,9 @@ A project MAY add collection buckets (`meetings/`, `inquiry/`, `proposal/`, …)
 Ceremony scales with blast radius, not with operation type.
 
 - **This harness, local, and throwaway targets** — implement directly; spec/plan optional; destructive cleanup allowed once the Renewal Gate is settled.
-- **Product, shared, or production targets** — direct implementation is allowed ONLY when ALL hold: touches 1 file · obvious & mechanical · no test/type/lint regression · no security/data-integrity impact. Everything else MUST use the team workflow.
+- **Product, shared, or production targets** — for non-trivial changes (multi-file, cross-cutting, or touching auth/payments/sensitive data), design first (`brainstorm` + `reference/plan-review.md`), implement with TDD, run `verify` (`verify.mjs`), and perform the security checklist before reporting done.
 
-Security gate: `.claude/rules/security.md`. The **Phase 5 security audit is MANDATORY for every team workflow** regardless of scope.
+Security gate: `.claude/rules/security.md` + `skills/verify/SKILL.md` §4 (mandatory for auth, input handling, secrets, logging, data access, or dependency changes).
 
 ## Versioning & Release
 

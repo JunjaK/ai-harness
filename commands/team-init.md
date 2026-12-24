@@ -1,10 +1,10 @@
 ---
-description: "Team Init — 프로젝트 구조 분석 및 프로필 생성/갱신"
+description: "Project Init — 프로젝트 구조 분석 및 프로필(.claude/project-profile/) 생성/갱신"
 ---
 
-# Team Init — Project Analysis
+# Project Init — Project Analysis
 
-Analyze the current project and generate a structured profile that all team agents reference.
+Analyze the current project and generate a structured profile in `.claude/project-profile/`.
 
 ## Usage
 
@@ -80,17 +80,17 @@ On `--update`, before rescanning:
 
 ## After Running
 
-The profile is automatically used by team workflow commands:
-- `/team`, `/team-run`, `/team-brainstorm` all reference `.claude/project-profile/index.md`
-- Each agent loads relevant profile sections based on their role
-- Agents adapt their output to match project conventions
+The profile is automatically referenced by harness skills and checks:
+- `verify`, `debug`, `contract-sync`, `agentic-testing`, and `guardrails` read `.claude/project-profile/`
+- `verify.json` holds authoritative build/type-check/lint/test commands and baselines
+- `guardrails.json` holds the branch protection preset enforced by the PreToolUse hook
 
 ## On Completion
 
 ```
 ✅ PROJECT PROFILE GENERATED
 Location: .claude/project-profile/
-Files: 9 profile documents
+Files: profile documents + verify.json
 
 Summary:
 - Stack: [Framework + Language]
@@ -105,13 +105,9 @@ Key conventions detected:
 3. [convention]
 
 Guardrails: [solo-pr | solo-direct | strict | toy | existing file kept]
-
-Team agents will now follow these conventions.
-Run /team or /team-run to start a team workflow.
 ```
 
 ## Related
 - `project-analyzer` skill — Analysis methodology
-- `/team` — Full team workflow (uses profile)
-- `/team-run` — Autonomous workflow (uses profile)
-- `/team-brainstorm` — Planning only (uses profile)
+- `verify` skill — Runs authoritative gates from `verify.json`
+- `brainstorm` skill — Lightweight design before implementation

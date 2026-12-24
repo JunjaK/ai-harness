@@ -1,13 +1,13 @@
 ---
 name: agentic-testing
-description: "On-demand, adapter-based agent QA. Verify archived /team-qa scenarios or a directly supplied outcome through a real UI/API driver; record passed, failed, or blocked evidence. Test generation is opt-in via --crystallize."
+description: "On-demand, adapter-based agent QA. Verify archived Deferred QA scenarios or a directly supplied outcome through a real UI/API driver; record passed, failed, or blocked evidence. Test generation is opt-in via --crystallize."
 ---
 
 # Agentic Testing
 
-> Tests enforce journeys. Agents verify goals. `/team-qa` invokes this skill **after** team implementation has reported completion; direct goal verification can invoke it independently.
+> Tests enforce journeys. Agents verify goals. Invoke this skill on demand for direct goal verification or archived `## Deferred QA` scenarios.
 
-The default is **verify-only**. The implementation run performs unit tests and focused E2E/smoke checks, then records a small deferred QA queue. This skill performs the deeper, later verification only when asked. It never starts a team phase loop or treats a QA failure as permission to edit implementation.
+The default is **verify-only**. It performs real-surface verification only when asked, and never treats a QA failure as permission to silently edit implementation.
 
 ## Profile and adapter gate
 
@@ -35,12 +35,12 @@ Read `testing.md` → "E2E Fixtures" and `reference/e2e-testing.md` → "Precond
 
 ## Verify-only pipeline
 
-1. Select the requested goals; `/team-qa` defaults to at most five pending archived scenarios, risk ordered. This skill never autonomously expands that batch.
+1. Select the requested goals; when working from an archive, default to at most five pending scenarios, risk ordered. Never autonomously expand that batch.
 2. Apply a per-goal run gate: the outcome is observable, the target is reachable, and the actions are bounded (roughly 25 steps). If a gate fails, record `blocked` and the reason. Existing passing tests may inform evidence, but do not claim this run passed without a fresh check.
 3. Explore the goal through the adapter. Record the actual path and outcome. For data changes, confirm persistence after reload or through the authoritative data source. Apply `reference/verification-loop.md`'s vacuity guard to every `passed` claim.
 4. Report `passed` only for observed outcomes, `failed` for a reproducible mismatch between expected and observed, and `blocked` when verification could not be completed. Include date, environment, method, evidence/artifact path, and actionable follow-up. A response code or absence of an error is not a pass.
 5. **Jev second opinion (opt-in).** When the tool `mcp__plugin_junjak-ai-harness_jev__qa_crosscheck` is available (load it with ToolSearch if it is listed as deferred), first call `mcp__plugin_junjak-ai-harness_jev__qa_status` once, before the first scenario. It makes no Jev call; if it returns `skipped`, tell the user its reason once (for example that the key is missing in `/plugin` → Configure) and continue without Jev. Otherwise call `qa_crosscheck` once per scenario with `scenario` (expected outcome), `observation` (the raw observed evidence: commands, outputs, reload or data-store checks — not your summary of them), and your `verdict`. Record its `status` (`agree`, `contested`, `uncertain`, `skipped`) and `jev` label in the report's Jev column, plus its `note` when present (an off-target run: the evidence does not show the steps reached the target app or page). When the tool is not listed, the Jev column says `not available`. Keep your own verdict: a `contested` result is shown to the user as a disagreement to review, and it never changes your verdict or triggers a rerun. Your verdicts stay `passed` / `failed` / `blocked`; Jev's `insufficient_evidence` appears only in the Jev column.
-6. For `/team-qa`, return each verdict under its exact scenario ID and archive path. The command writes `Status`/`Evidence` back to that same completed archive. Preserve earlier dated evidence when a named scenario is rechecked. No team escalation counter, rollback, automatic implementation fix, or recursive retry applies.
+6. When verifying archived scenarios, return each verdict under its exact scenario ID and archive path and update `Status`/`Evidence` back in that same completed archive. Preserve earlier dated evidence when a named scenario is rechecked. No automatic rollback, implementation edit, or recursive retry applies.
 
 ## Optional crystallization
 
@@ -48,7 +48,5 @@ Only when the user explicitly requests `--crystallize`: after a goal is **passed
 
 ## See also
 
-- `commands/team-qa.md` — deferred queue selection and archive update contract
-- `agents/team-agentic-tester.md` — scenario executor/report format
 - `skills/browser-e2e/SKILL.md` — web driver gate and login handling
 - `reference/e2e-testing.md` — fixture, artifact, and optional test-emitter conventions
