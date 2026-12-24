@@ -1,0 +1,300 @@
+#!/usr/bin/env node
+// Unified CLI routing check, verify, verify:plant, deps:latest, worktree:prune, comments:check, qa-profile, agy:build, agy:install.
+// Usage: node scripts/harness.mjs <command> [args...]
+
+import { spawnSync } from 'node:child_process';
+import { existsSync, realpathSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { buildAgyBundle, DEFAULT_AGY_INSTALL_DIR } from './lib/build-agy.mjs';
+import { checkChangedComments, checkComments } from './lib/check-comments.mjs';
+import { formatReport, lookup, packageRootOf } from './lib/deps-latest.mjs';
+import { defaultRun, discover, readOrca, removeEmptyDir, removeWorktree, repoDirs, surveyRepo } from './lib/worktree-prune.mjs';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = resolve(HERE, '..');
+
+export const COMMANDS = [
+  'check',
+  'verify',
+  'verify:plant',
+  'deps:latest',
+  'worktree:prune',
+  'comments:check',
+  'qa-profile',
+  'agy:build',
+  'agy:install',
+];
+
+function printHelp() {
+  console.log(`ai-harness CLI
+
+Usage: node scripts/harness.mjs <command> [args...]
+
+Commands:
+  check            Run manifest, skill (24KB), reference, and agy bundle self-checks
+  verify           Run project-profile verify.json gates (+ diff comment check on --changed)
+  verify:plant     Plant a violation, run a test, and restore the original file
+  deps:latest      Query npm registry for compatible versions past cool-down (3d / 7d major)
+  worktree:prune   List (or --apply remove) merged/closed clean worktrees safely
+  comments:check   Check comment hygiene on diff lines (--base <ref>, or --all)
+  qa-profile       Manage dedicated ego-browser QA profiles & holds
+  agy:build        Build Antigravity plugin bundle into --out <dir> (default: _workspace/agy-bundle)
+  agy:install      Atomically build & install Antigravity plugin bundle into ~/.gemini/config/plugins/
+`);
+}
+
+/**
+ * Forward execution to a standalone script under this repository.
+ * @param {string} scriptPath
+ * @param {string[]} args
+ * @returns {number}
+ */
+function forwardScript(scriptPath, args) {
+  const res = spawnSync(process.execPath, [scriptPath, ...args], { stdio: 'inherit' });
+  if (res.error) {
+    console.error(`✘ failed to run ${scriptPath}: ${res.error.message}`);
+    return 1;
+  }
+  return res.status ?? 1;
+}
+
+/**
+ * Run `deps:latest [repo-dir] <pkg...> [--json]`.
+ * @param {string[]} args
+ * @returns {Promise<number>}
+ */
+async function runDepsLatest(args) {
+  const asJson = args.includes('--json');
+  const positional = args.filter((a) => !a.startsWith('--'));
+  if (positional.length === 0) {
+    console.error('Usage: harness deps:latest [repo-dir] <package...> [--json]');
+    return 2;
+  }
+  let root = packageRootOf(process.cwd()) ?? undefined;
+  let names = positional;
+  if (positional.length >= 2 && existsSync(positional[0]) && existsSync(join(positional[0], 'package.json'))) {
+    root = resolve(positional[0]);
+    names = positional.slice(1);
+  }
+  const results = await Promise.all(names.map((name) => lookup(name, { root })));
+  if (asJson) {
+    console.log(JSON.stringify(results, null, 2));
+  } else {
+    for (const r of results) {
+      for (const line of formatReport(r)) console.log(line);
+    }
+  }
+  return results.some((r) => 'error' in r) ? 1 : 0;
+}
+
+/**
+ * Run `worktree:prune [repo-dir] [--all] [--worktrees-dir <dir>] [--with-workspace] [--apply] [--json]`.
+ * @param {string[]} args
+ * @returns {number}
+ */
+function runWorktreePrune(args) {
+  const apply = args.includes('--apply');
+  const all = args.includes('--all');
+  const withWorkspace = args.includes('--with-workspace');
+  const asJson = args.includes('--json');
+  const wtFlagIdx = args.indexOf('--worktrees-dir');
+  const worktreesDir = wtFlagIdx !== -1 && args[wtFlagIdx + 1]
+    ? resolve(args[wtFlagIdx + 1])
+    : join(homedir(), 'orca', 'workspaces');
+
+  const skipIdx = new Set(wtFlagIdx !== -1 ? [wtFlagIdx, wtFlagIdx + 1] : []);
+  const positional = args.filter((a, i) => !skipIdx.has(i) && !a.startsWith('--'));
+  const targetDir = resolve(positional[0] ?? process.cwd());
+
+  const run = defaultRun;
+  const orca = readOrca(run);
+
+  /** @type {string[]} */
+  let dirs = [];
+  /** @type {string[]} */
+  let emptyDirs = [];
+
+  if (all) {
+    const found = discover(worktreesDir, run);
+    dirs = found.repos;
+    emptyDirs = found.empty;
+  } else {
+    const top = run('git', ['-C', targetDir, 'rev-parse', '--show-toplevel']);
+    const root = top.status === 0 && top.stdout.trim() ? top.stdout.trim() : targetDir;
+    dirs = repoDirs(root, run);
+  }
+
+  const surveys = dirs.map((repoDir) => surveyRepo({ repoDir, run, orca, cwd: process.cwd(), withWorkspace }));
+
+  if (!apply) {
+    if (asJson) {
+      console.log(JSON.stringify({ orcaAvailable: orca.available, surveys, emptyDirs }, null, 2));
+      return 0;
+    }
+    if (!orca.available) {
+      console.log('⚠ Orca 상태를 읽지 못했습니다 — 다른 세션에서 열려 있는 터미널이 있는지 직접 확인하세요.');
+    }
+    let removeCount = 0;
+    let checkCount = 0;
+    let keepCount = 0;
+    for (const s of surveys) {
+      if (s.skipped) {
+        console.log(`- ${s.repoDir}: 건너뜀 (${s.skipped})`);
+        continue;
+      }
+      if (s.items.length === 0) continue;
+      console.log(`\n[${s.slug ?? s.repoDir}]`);
+      for (const { entry, verdict } of s.items) {
+        const tag = verdict.kind === 'remove' ? '지울 후보' : verdict.kind === 'check' ? '확인 필요' : '보존';
+        if (verdict.kind === 'remove') removeCount += 1;
+        else if (verdict.kind === 'check') checkCount += 1;
+        else keepCount += 1;
+        console.log(`  [${tag}] ${entry.path} (${entry.branch ?? 'detached'}) — ${verdict.reason}`);
+      }
+    }
+    if (emptyDirs.length > 0) {
+      console.log('\n[빈 폴더]');
+      for (const d of emptyDirs) console.log(`  [빈 폴더] ${d}`);
+    }
+    console.log(`\n요약(미리보기): 지울 후보 ${removeCount} · 확인 필요 ${checkCount} · 보존 ${keepCount} · 빈 폴더 ${emptyDirs.length}`);
+    return 0;
+  }
+
+  // Re-evaluate right before deletion so state races cannot remove a newly dirty worktree
+  let removed = 0;
+  let failed = 0;
+  let emptyRemoved = 0;
+  /** @type {{ path: string, ok: boolean, detail: string }[]} */
+  const actions = [];
+
+  for (const repoDir of dirs) {
+    const fresh = surveyRepo({ repoDir, run, orca, cwd: process.cwd(), withWorkspace });
+    for (const { entry, verdict } of fresh.items) {
+      if (verdict.kind !== 'remove') continue;
+      const res = removeWorktree({ repoDir: fresh.repoDir, entry, orca, run, force: verdict.force });
+      actions.push({ path: entry.path, ok: res.ok, detail: res.detail });
+      if (res.ok) removed += 1;
+      else failed += 1;
+    }
+  }
+  for (const dir of emptyDirs) {
+    if (removeEmptyDir(dir)) emptyRemoved += 1;
+  }
+
+  if (asJson) {
+    console.log(JSON.stringify({ removed, failed, emptyRemoved, actions }, null, 2));
+  } else {
+    for (const a of actions) {
+      console.log(`${a.ok ? '✓' : '✘'} ${a.path} — ${a.detail}`);
+    }
+    console.log(`요약(실행): 지움 ${removed} · 실패 ${failed} · 빈 폴더 지움 ${emptyRemoved}`);
+  }
+  return failed > 0 ? 1 : 0;
+}
+
+/**
+ * Run `comments:check [--base <ref>] [--all] [--root <dir>] [--exclude <prefix,...>] [--json]`.
+ * @param {string[]} args
+ * @returns {number}
+ */
+function runCommentsCheck(args) {
+  const val = (/** @type {string} */ flag) => {
+    const i = args.indexOf(flag);
+    return i !== -1 ? args[i + 1] : args.find((a) => a.startsWith(`${flag}=`))?.slice(flag.length + 1);
+  };
+  const root = resolve(val('--root') ?? process.cwd());
+  const all = args.includes('--all');
+  const asJson = args.includes('--json');
+  const base = val('--base') ?? 'main';
+  const exclude = (val('--exclude') ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+
+  const result = all
+    ? { ...checkComments(root, { exclude }), skipped: /** @type {string[]} */ ([]) }
+    : checkChangedComments(root, { base, exclude });
+
+  if (asJson) {
+    console.log(JSON.stringify(result, null, 2));
+  } else {
+    for (const err of result.errors) console.error(`✘ ${err}`);
+    for (const skip of result.skipped) console.error(`⚠ ${skip}`);
+    console.log(`comments: ${result.checked} file(s) checked, ${result.errors.length} error(s)${result.skipped.length > 0 ? `, ${result.skipped.length} skipped` : ''}`);
+  }
+  if (result.errors.length > 0) return 1;
+  if (result.skipped.length > 0 && result.checked === 0) return 3;
+  return 0;
+}
+
+/**
+ * Run `agy:build` (writes to --out or _workspace/agy-bundle, never ~/.gemini) or `agy:install`.
+ * @param {'build' | 'install'} mode
+ * @param {string[]} args
+ * @returns {number}
+ */
+function runAgy(mode, args) {
+  const val = (/** @type {string} */ flag) => {
+    const i = args.indexOf(flag);
+    return i !== -1 ? args[i + 1] : args.find((a) => a.startsWith(`${flag}=`))?.slice(flag.length + 1);
+  };
+  const outArg = val('--out');
+  const installPath = val('--install-path');
+  const sourceArg = val('--source');
+  const outDir = mode === 'install'
+    ? (outArg ? resolve(outArg) : DEFAULT_AGY_INSTALL_DIR)
+    : resolve(outArg ?? join(REPO_ROOT, '_workspace', 'agy-bundle'));
+
+  try {
+    const res = buildAgyBundle({
+      sourceRoot: sourceArg ? resolve(sourceArg) : REPO_ROOT,
+      outDir,
+      installPath,
+    });
+    console.log(`${mode === 'install' ? 'Installed' : 'Built'} agy bundle: ${res.outDir} (${res.name} v${res.version}, ${res.skills} skills, ${res.agents} agents)`);
+    return 0;
+  } catch (error) {
+    console.error(`✘ ${error instanceof Error ? error.message : String(error)}`);
+    return 1;
+  }
+}
+
+/**
+ * Route a harness CLI invocation.
+ * @param {string[]} argv
+ * @returns {Promise<number>}
+ */
+export async function runHarnessCli(argv = process.argv.slice(2)) {
+  const [cmd, ...rest] = argv;
+  if (!cmd || cmd === '-h' || cmd === '--help' || cmd === 'help') {
+    printHelp();
+    return 0;
+  }
+  switch (cmd) {
+    case 'check':
+      return forwardScript(join(HERE, 'check.mjs'), rest);
+    case 'verify':
+      return forwardScript(join(REPO_ROOT, 'skills', 'verify', 'scripts', 'verify.mjs'), rest);
+    case 'verify:plant':
+      return forwardScript(join(REPO_ROOT, 'skills', 'verify', 'scripts', 'plant.mjs'), rest);
+    case 'qa-profile':
+      return forwardScript(join(REPO_ROOT, 'skills', 'browser-e2e', 'scripts', 'qa-profile.mjs'), rest);
+    case 'deps:latest':
+      return runDepsLatest(rest);
+    case 'worktree:prune':
+      return runWorktreePrune(rest);
+    case 'comments:check':
+      return runCommentsCheck(rest);
+    case 'agy:build':
+      return runAgy('build', rest);
+    case 'agy:install':
+      return runAgy('install', rest);
+    default:
+      console.error(`✘ Unknown command: ${cmd}\nAvailable: ${COMMANDS.join(', ')}`);
+      return 2;
+  }
+}
+
+if (process.argv[1] && realpathSync.native(process.argv[1]) === realpathSync.native(fileURLToPath(import.meta.url))) {
+  process.exitCode = await runHarnessCli();
+}
