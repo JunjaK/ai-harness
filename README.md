@@ -385,7 +385,16 @@ Plugins cannot inject `CLAUDE.md` into user projects. The `CLAUDE.md` at this re
 
 ## Changelog
 
-Full history: [CHANGELOG.md](./CHANGELOG.md). **Latest: v1.40.0** — a `session-relay` skill
+Full history: [CHANGELOG.md](./CHANGELOG.md). **Latest: v2.0.0** — three-stage architectural
+renewal into a lean 3-client (**Claude Code · Codex · Antigravity**) personal developer harness
+(PRs #3–#5): removed multi-agent company roleplay in favor of a unified zero-dependency Node.js
+hook core + resident MCP Gate (`mcp/gate.mjs`), native Antigravity bundle builder (`agy:build` /
+`agy:install`), unified `scripts/harness.mjs` CLI (`check`, `verify`, `deps:latest`,
+`worktree:prune`, `comments:check`, `local`, `qa-profile`), offline `SessionStart` diagnostics,
+Gemini Decision 2 support, per-PC `.claude/project-profile/local.json` (auto `.git/info/exclude`),
+`erd` (`crowfoot` v2 + catalog diff) & `db-runbook` skills, generic FE safety ESLint rules
+(`templates/eslint/harness-rules.mjs`), non-blocking `post-bash` install advisories, dieted
+skills under the 24KB cap, and a lightweight with/without Δ `evals/` suite. v1.40.0: a `session-relay` skill
 (Codex: `$harness-relay`) passes messages between live sessions: Claude → Claude by
 `SendMessage`, any leg with Codex by Orca mail, with delivery reported as stored / started /
 answered. `/meta-prompt` measures environment facts, carries rejection evidence, and gives

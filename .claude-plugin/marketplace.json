@@ -11,7 +11,7 @@
       "name": "junjak-ai-harness",
       "source": "./",
       "description": "Lean TypeScript-first personal developer harness — verify & comment hygiene gates, systematic debugging, contract-sync, ego-browser E2E & agentic QA, resident MCP guardrails gate, deps/worktree CLI, lifecycle-managed docs + LLM wiki, and optional personal-brain pairing",
-      "version": "1.40.0",
+      "version": "2.0.0",
       "category": "workflow",
       "tags": [
         "developer-harness",

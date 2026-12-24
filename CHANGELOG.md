@@ -4,6 +4,43 @@ All notable changes to the **AI Harness** plugin. Distributed via the `JunjaK/ai
 
 Versions follow `MAJOR.MINOR.PATCH`: **minor** = new skill/agent/command/behavior, **patch** = fix. Pure docs/chore changes (this file, `CLAUDE.md`, `.claude/rules/`) ship without a bump.
 
+## v2.0.0 — 2026-12-24
+
+Three-stage architectural renewal of `ai-harness` into a lean, zero-dependency, 3-client (**Claude Code · Codex · Antigravity**) personal developer harness (PRs #3, #4, #5). Removes multi-agent company roleplay agents and 5-phase team orchestration commands in favor of a single Node.js hook core + resident MCP Gate, an Antigravity native bundle builder, a unified CLI (`scripts/harness.mjs`), authoritative verification & comment hygiene gates, per-PC untracked local settings, PostgreSQL ERD & DB runbook workflows, generic FE ESLint safety rules, and a with/without Δ skill eval suite. The Codex adapter moves to `2.0.0` alongside the shared Node.js hook core and strengthened `$harness-relay` approval boundaries.
+
+**Breaking:**
+- Removed pre-v2 multi-agent roleplay `agents/` definitions and 5-phase team slash commands in favor of focused solo workflows, unified Node.js hooks, and verifiable CLI tools.
+- Replaced separate shell/Python guardrail evaluators (`hooks/guardrails.sh`, `codex/hooks/branch-evaluator.sh`, `codex/hooks/guardrails.py`) with a single zero-dependency Node.js judge (`hooks/lib/bash-judge.mjs`) and resident Claude MCP Gate (`mcp/gate.mjs`).
+
+### Added
+- **Stage 1 — Foundation, CI & Verification Hardening (#3)**:
+  - Opt-in guardrails presets (`solo-pr`, `solo-direct`, `strict`, alongside `light`, `toy`, `default`) with hardened wrapper/nested-shell parsing across Claude and Codex.
+  - `verify.mjs` hardening: `--changed` to full-suite fallback on 0 affected tests, false-pass detection (`|| true`, `--exit-zero`, `ignoreFailures`), 64MB buffer, and mandatory security checklist (`skills/verify/SKILL.md` §4).
+  - `correct` skill for structural recurrence prevention (design/type/lint/test before prose rules).
+  - **Google Gemini Decision 2** (`gemini-decision`) provider in `mcp/jev_server.py` with `AIza` key masking and per-provider tuning.
+  - `scripts/check.mjs`, unified test runner (`scripts/run-tests.mjs`), and GitHub Actions CI workflow (`.github/workflows/ci.yml`).
+  - `qa-profile.mjs` owner-tracked reservations (`--hold`, `--close`, `--release`, `--list`, `.released.jsonl` audit log), `contract-sync` live BE branch/HEAD verification, and `debug` regression bisect + existing-fix search + same-pattern sweep.
+- **Stage 2 — Lean Core, Unified Node Hooks & MCP Gate, Antigravity Builder & CLI (#4)**:
+  - Unified zero-dependency Node.js hook core (`hooks/lib/bash-judge.mjs`, `narration-language.mjs`, `reply-language.mjs`, `agy-io.mjs`, `git-memo.mjs`), resident stdio MCP Gate (`mcp/gate.mjs`), and shared offline `SessionStart` diagnostics (`hooks/session-start.mjs`) across Claude, Codex, and Antigravity.
+  - Native Antigravity (`agy`) plugin bundle builder & atomic installer (`scripts/lib/build-agy.mjs`, `scripts/build-agy.mjs`) enforcing the 24KB per-skill cap and emitting `agy`-native `hooks.json`.
+  - Unified lightweight CLI (`scripts/harness.mjs`) routing `check`, `verify`, `verify:plant`, `deps:latest` (3-day / 7-day major cool-down, peer compatibility, advisories), `worktree:prune`, `comments:check` (CRLF-safe diff comment hygiene), `qa-profile`, `agy:build`, and `agy:install`.
+  - `deps` and `worktree` skills.
+- **Stage 3 — Specialist Workflows, Per-PC Local Settings, Evals & Post-Bash Advisory (#5)**:
+  - `erd` skill: ephemeral PostgreSQL DB dump → `crowfoot@2.3.0` (`build --strict`, `plan --check`, `arrange --check`) → direct `pg_class`/`pg_constraint` catalog diff.
+  - `db-runbook` skill + `resources/db-script.sql` (6 SQL safety guards) and `resources/runbook.md` (slice-based manual production execution runbook).
+  - Per-PC local settings (`scripts/lib/local-settings.mjs`, `harness.mjs local`): stores `ego.qaProfiles` and local `ports` in `<primary-checkout>/.claude/project-profile/local.json`, auto-isolated via `.git/info/exclude`, integrated with `qa-profile.mjs` and `project-analyzer`.
+  - Strengthened `session-relay` and Codex `$harness-relay` with verbatim user quote, reversible vs irreversible approval boundaries, and pre-execution target path/branch/HEAD verification.
+  - Generic FE safety ESLint flat-config snippet (`templates/eslint/harness-rules.mjs`) with 6 individually named `harness/*` rules (`no-unknown-cast`, `no-dangerous-html`, `no-eval`, `e2e-no-wait-timeout`, `e2e-no-page-click`, `e2e-no-local-storage-seed`).
+  - Non-blocking `hooks/post-bash.mjs` (`PostToolUse` for Claude `Bash` and Antigravity `run_command`) advising on package-install cool-down, major jumps, or advisories using `deps-latest` cache/metadata.
+  - Lightweight with/without Δ skill ablation suite (`evals/` with 5 cases: `verify`, `correct`, `deps`, `worktree`, `erd`) and automated structural/leak-guard tests (`scripts/tests/evals.test.mjs`).
+
+### Changed
+- Split `docs-lifecycle` reference operations into `resources/operations.md` and dieted verbose skills (`checkpoint`, `test-scenario-doc`, `continuous-learning`, `parallelization`) so every skill stays crisp and well below Antigravity's 24KB cap.
+- Refreshed `README.md` to reflect the 3-client architecture, unified `scripts/harness.mjs` CLI, presets, `local.json`, ESLint rules, and `evals/`.
+
+### Removed
+- Pre-v2 multi-agent roleplay `agents/` definitions, 5-phase team orchestration commands, and legacy shell/Python guardrail/session-start scripts replaced by the unified Node.js hook core.
+
 ## v1.40.0 — 2026-11-20
 
 Candidates from a nivoca session's `/doctor` check and one-prompt brief work (A1–A7, B1–B7), triaged against the existing skills, agents, and hooks, plus three requests made during the triage: route every browser step to ego lite, and pass messages between Claude and Codex sessions the way the company harness does. Adopted: A3 → `brain-connect`, A4 → `/team-init`, A6 → description trims, B1–B6 → `/meta-prompt`. Held: A1 (subagent model frontmatter; team dispatches already pass `model`), A5 (73 of 110 dead project paths are Orca workspaces with no prune CLI), A7, B7 (no observed failure or no place in the harness). The Codex adapter moves to 1.40.0 with one new skill, `$harness-relay`.
