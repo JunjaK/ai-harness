@@ -20,7 +20,8 @@ Scan the codebase and generate a structured project profile in `.claude/project-
 ├── state-management.md   # Store patterns, reactivity
 ├── testing.md            # Test framework, patterns
 ├── ui-components.md      # Component library, design system
-└── deployment.md         # Build, CI/CD, env management
+├── deployment.md         # Build, CI/CD, env management
+└── local.json            # Per-PC untracked settings (ego.qaProfiles, local app/DB ports; auto-excluded via .git/info/exclude)
 ```
 
 ## Workflow (MUST execute in order)
@@ -66,6 +67,10 @@ Follow template §10. Establish the other two document buckets alongside `_docs/
 - `.claude/wiki/{index.md, log.md, schema.md}` — only the files that are absent (empty catalog / empty chronicle / conventions stub).
 
 Never overwrite an existing file. On `--update`, re-run this step but only create what is missing.
+
+### Per-PC Local Settings (`local.json`, untracked)
+
+Machine-specific values (preferred ego QA profiles and local app/DB ports) live in `.claude/project-profile/local.json`, never in committed profile markdown. Manage it through the unified CLI (`node "<plugin>/scripts/harness.mjs" local --qa-profiles harness-qa1 --app-port 3000 --db-port 5432`), which writes atomically to the primary checkout and automatically appends `.claude/project-profile/local.json` to `.git/info/exclude` so git status stays clean. `/team-init --update` never overwrites `local.json`.
 
 ## Seeded Mode (greenfield — G5 of `greenfield-bootstrap`)
 

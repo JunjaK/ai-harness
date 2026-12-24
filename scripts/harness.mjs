@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Unified CLI routing check, verify, verify:plant, deps:latest, worktree:prune, comments:check, qa-profile, agy:build, agy:install.
+// Unified CLI routing check, verify, verify:plant, deps:latest, worktree:prune, comments:check, local, qa-profile, agy:build, agy:install.
 // Usage: node scripts/harness.mjs <command> [args...]
 
 import { spawnSync } from 'node:child_process';
@@ -10,7 +10,8 @@ import { fileURLToPath } from 'node:url';
 
 import { buildAgyBundle, DEFAULT_AGY_INSTALL_DIR } from './lib/build-agy.mjs';
 import { checkChangedComments, checkComments } from './lib/check-comments.mjs';
-import { formatReport, lookup, packageRootOf } from './lib/deps-latest.mjs';
+import { DEFAULT_CACHE_DIR, formatReport, lookup, packageRootOf } from './lib/deps-latest.mjs';
+import { missingLocal, parseLocal, readLocal, writeLocal } from './lib/local-settings.mjs';
 import { defaultRun, discover, readOrca, removeEmptyDir, removeWorktree, repoDirs, surveyRepo } from './lib/worktree-prune.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -23,6 +24,7 @@ export const COMMANDS = [
   'deps:latest',
   'worktree:prune',
   'comments:check',
+  'local',
   'qa-profile',
   'agy:build',
   'agy:install',
@@ -40,6 +42,7 @@ Commands:
   deps:latest      Query npm registry for compatible versions past cool-down (3d / 7d major)
   worktree:prune   List (or --apply remove) merged/closed clean worktrees safely
   comments:check   Check comment hygiene on diff lines (--base <ref>, or --all)
+  local            Read or update per-PC .claude/project-profile/local.json (auto git-excluded)
   qa-profile       Manage dedicated ego-browser QA profiles & holds
   agy:build        Build Antigravity plugin bundle into --out <dir> (default: _workspace/agy-bundle)
   agy:install      Atomically build & install Antigravity plugin bundle into ~/.gemini/config/plugins/
@@ -79,7 +82,7 @@ async function runDepsLatest(args) {
     root = resolve(positional[0]);
     names = positional.slice(1);
   }
-  const results = await Promise.all(names.map((name) => lookup(name, { root })));
+  const results = await Promise.all(names.map((name) => lookup(name, { root, cacheDir: DEFAULT_CACHE_DIR })));
   if (asJson) {
     console.log(JSON.stringify(results, null, 2));
   } else {
@@ -260,6 +263,130 @@ function runAgy(mode, args) {
 }
 
 /**
+ * Run `local [repo-dir] [--qa-profiles <list|none>] [--app-port N] [--db-port N] [--port k=N] [--clear-port k] [--json]`.
+ * @param {string[]} args
+ * @returns {number}
+ */
+function runLocal(args) {
+  const asJson = args.includes('--json');
+  /** @type {string[]} */
+  const positional = [];
+  /** @type {string | undefined} */
+  let qaProfilesRaw;
+  /** @type {Record<string, number>} */
+  const setPorts = {};
+  /** @type {string[]} */
+  const clearPorts = [];
+
+  const takeValue = (/** @type {number} */ i, /** @type {string} */ flag) => {
+    const arg = args[i];
+    const eq = arg.indexOf('=');
+    if (eq !== -1) return { value: arg.slice(eq + 1), next: i };
+    const nextVal = args[i + 1];
+    if (nextVal === undefined || nextVal.startsWith('--')) {
+      console.error(`✘ ${flag} requires a value`);
+      return null;
+    }
+    return { value: nextVal, next: i + 1 };
+  };
+
+  for (let i = 0; i < args.length; i += 1) {
+    const a = args[i];
+    if (a === '--json') continue;
+    if (a === '--help' || a === '-h') {
+      console.log('Usage: harness local [repo-dir] [--qa-profiles <harness-qa1,...|none>] [--app-port <N>] [--db-port <N>] [--port <name>=<N>] [--clear-port <name>] [--json]');
+      return 0;
+    }
+    if (a === '--qa-profiles' || a.startsWith('--qa-profiles=')) {
+      const got = takeValue(i, '--qa-profiles');
+      if (!got) return 2;
+      qaProfilesRaw = got.value;
+      i = got.next;
+      continue;
+    }
+    if (a === '--app-port' || a.startsWith('--app-port=') || a === '--db-port' || a.startsWith('--db-port=')) {
+      const key = a.startsWith('--app-port') ? 'app' : 'db';
+      const got = takeValue(i, `--${key}-port`);
+      if (!got) return 2;
+      setPorts[key] = Number(got.value);
+      i = got.next;
+      continue;
+    }
+    if (a === '--port' || a.startsWith('--port=')) {
+      const got = takeValue(i, '--port');
+      if (!got) return 2;
+      const eq = got.value.indexOf('=');
+      if (eq <= 0) {
+        console.error('✘ --port expects <name>=<port> (e.g. --port api=4000)');
+        return 2;
+      }
+      setPorts[got.value.slice(0, eq)] = Number(got.value.slice(eq + 1));
+      i = got.next;
+      continue;
+    }
+    if (a === '--clear-port' || a.startsWith('--clear-port=')) {
+      const got = takeValue(i, '--clear-port');
+      if (!got) return 2;
+      clearPorts.push(got.value);
+      i = got.next;
+      continue;
+    }
+    if (a.startsWith('-')) {
+      console.error(`✘ Unknown option for local: ${a}`);
+      return 2;
+    }
+    positional.push(a);
+  }
+
+  const targetDir = resolve(positional[0] ?? process.cwd());
+  const current = readLocal(targetDir);
+  if (!current.ok) {
+    console.error(`✘ ${current.error}`);
+    return 1;
+  }
+
+  const mutating = qaProfilesRaw !== undefined || Object.keys(setPorts).length > 0 || clearPorts.length > 0;
+  if (!mutating) {
+    const missing = missingLocal(current.value);
+    if (asJson) {
+      console.log(JSON.stringify({ path: current.path, exists: current.exists, value: current.value, missing }, null, 2));
+    } else {
+      console.log(`local settings: ${current.path}${current.exists ? '' : ' (not created yet)'}`);
+      console.log(`  ego.qaProfiles: ${current.value.ego.qaProfiles === undefined ? '(unset)' : current.value.ego.qaProfiles.length === 0 ? '[] (none)' : current.value.ego.qaProfiles.join(', ')}`);
+      const portEntries = Object.entries(current.value.ports);
+      console.log(`  ports: ${portEntries.length === 0 ? '(unset)' : portEntries.map(([k, v]) => `${k}=${v}`).join(', ')}`);
+      for (const note of missing) console.log(`  - ${note}`);
+    }
+    return 0;
+  }
+
+  const next = {
+    ego: { ...(current.value.ego.qaProfiles === undefined ? {} : { qaProfiles: [...current.value.ego.qaProfiles] }) },
+    ports: { ...current.value.ports },
+  };
+  if (qaProfilesRaw !== undefined) {
+    next.ego.qaProfiles = qaProfilesRaw.trim().toLowerCase() === 'none'
+      ? []
+      : qaProfilesRaw.split(',').map((s) => s.trim()).filter(Boolean);
+  }
+  for (const key of clearPorts) delete next.ports[key];
+  for (const [key, port] of Object.entries(setPorts)) next.ports[key] = port;
+
+  const validated = parseLocal(next);
+  if (!validated.ok) {
+    console.error(`✘ Invalid local settings: ${validated.error}`);
+    return 2;
+  }
+  const saved = writeLocal(targetDir, validated.value);
+  if (asJson) {
+    console.log(JSON.stringify({ path: saved.path, excluded: saved.excluded, value: validated.value }, null, 2));
+  } else {
+    console.log(`✓ Saved ${saved.path}${saved.excluded ? ' (added to .git/info/exclude)' : ''}`);
+  }
+  return 0;
+}
+
+/**
  * Route a harness CLI invocation.
  * @param {string[]} argv
  * @returns {Promise<number>}
@@ -285,6 +412,8 @@ export async function runHarnessCli(argv = process.argv.slice(2)) {
       return runWorktreePrune(rest);
     case 'comments:check':
       return runCommentsCheck(rest);
+    case 'local':
+      return runLocal(rest);
     case 'agy:build':
       return runAgy('build', rest);
     case 'agy:install':

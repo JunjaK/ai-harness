@@ -62,4 +62,27 @@ describe('scripts/harness.mjs unified CLI', () => {
       rmSync(scratch, { recursive: true, force: true });
     }
   });
+
+  it('routes local subcommand to read/write per-PC local.json and rejects invalid port values', () => {
+    const scratch = mkdtempSync(join(tmpdir(), 'harness-cli-local-'));
+    try {
+      const init = spawnSync('git', ['-C', scratch, 'init', '-q', '-b', 'main'], { encoding: 'utf8' });
+      assert.equal(init.status, 0);
+
+      const write = runCli(['local', scratch, '--qa-profiles', 'harness-qa2,harness-qa1', '--app-port', '3000', '--db-port', '5432', '--json']);
+      assert.equal(write.status, 0, write.stdout + write.stderr);
+      const saved = JSON.parse(write.stdout);
+      assert.equal(saved.excluded, true);
+      assert.deepEqual(saved.value, { ego: { qaProfiles: ['harness-qa2', 'harness-qa1'] }, ports: { app: 3000, db: 5432 } });
+
+      const read = runCli(['local', scratch, '--json']);
+      assert.equal(read.status, 0, read.stdout + read.stderr);
+      assert.deepEqual(JSON.parse(read.stdout).value, { ego: { qaProfiles: ['harness-qa2', 'harness-qa1'] }, ports: { app: 3000, db: 5432 } });
+
+      const badPort = runCli(['local', scratch, '--db-port', '99999']);
+      assert.equal(badPort.status, 2);
+    } finally {
+      rmSync(scratch, { recursive: true, force: true });
+    }
+  });
 });

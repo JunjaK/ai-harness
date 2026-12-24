@@ -502,5 +502,5 @@ reads this before ingest/query/lint.
 - `index.md` = catalog; `log.md` = chronicle.
 
 ## Maintenance
-- Governed by `continuous-learning` §7 (Knowledge-Base Maintenance Contract): link-don't-duplicate, same-change-same-update, periodic self-audit.
+- Governed by `continuous-learning` §5 (Knowledge-Base Maintenance Contract): link-don't-duplicate, same-change-same-update, periodic self-audit.
 ```
