@@ -4,6 +4,14 @@ All notable changes to the **AI Harness** plugin. Distributed via the `JunjaK/ai
 
 Versions follow `MAJOR.MINOR.PATCH`: **minor** = new skill/agent/command/behavior, **patch** = fix. Pure docs/chore changes (this file, `CLAUDE.md`, `.claude/rules/`) ship without a bump.
 
+## v2.0.1 — 2026-12-24
+
+Fixes a `v2.0.0` Codex plugin cache packaging regression where cached Codex hooks failed with `ERR_MODULE_NOT_FOUND` (PR #6).
+
+### Fixed
+- **Self-contained Codex plugin packaging (#6)**: moved the Codex plugin manifest to repo root (`.codex-plugin/plugin.json`), updated `.agents/plugins/marketplace.json` to package `"./"`, and replaced `codex/hooks/` wrappers and duplicate presets with a single `codex/hooks.json` invoking `hooks/{session-start,pre-bash,reply-language}.mjs --codex` directly inside the cached plugin root.
+- **Isolated Codex bundle check (`scripts/check.mjs`)**: added `checkCodexBundle` (plus a regression test in `scripts/tests/check.test.mjs`) to copy only `.agents/plugins/marketplace.json`'s `source.path` into a temp directory and smoke-run all 3 Codex hooks in CI, preventing future external-path import leaks.
+
 ## v2.0.0 — 2026-12-24
 
 Three-stage architectural renewal of `ai-harness` into a lean, zero-dependency, 3-client (**Claude Code · Codex · Antigravity**) personal developer harness (PRs #3, #4, #5). Removes multi-agent company roleplay agents and 5-phase team orchestration commands in favor of a single Node.js hook core + resident MCP Gate, an Antigravity native bundle builder, a unified CLI (`scripts/harness.mjs`), authoritative verification & comment hygiene gates, per-PC untracked local settings, PostgreSQL ERD & DB runbook workflows, generic FE ESLint safety rules, and a with/without Δ skill eval suite. The Codex adapter moves to `2.0.0` alongside the shared Node.js hook core and strengthened `$harness-relay` approval boundaries.

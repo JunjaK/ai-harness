@@ -384,7 +384,10 @@ Plugins cannot inject `CLAUDE.md` into user projects. The `CLAUDE.md` at this re
 
 ## Changelog
 
-Full history: [CHANGELOG.md](./CHANGELOG.md). **Latest: v2.0.0** — three-stage architectural
+Full history: [CHANGELOG.md](./CHANGELOG.md). **Latest: v2.0.1** — fixes Codex plugin cache
+packaging (`ERR_MODULE_NOT_FOUND` on cached hooks) by packaging from repo root
+(`.codex-plugin/plugin.json`, `codex/hooks.json` calling `hooks/*.mjs --codex` directly) and adds
+an isolated Codex bundle hook smoke check to `scripts/check.mjs` and CI (PR #6). v2.0.0: three-stage architectural
 renewal into a lean 3-client (**Claude Code · Codex · Antigravity**) personal developer harness
 (PRs #3–#5): removed multi-agent company roleplay in favor of a unified zero-dependency Node.js
 hook core + resident MCP Gate (`mcp/gate.mjs`), native Antigravity bundle builder (`agy:build` /
