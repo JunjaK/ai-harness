@@ -21,7 +21,6 @@ import {
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const PRESETS = join(REPO_ROOT, 'hooks', 'guardrails', 'presets');
 const SESSION_START = join(REPO_ROOT, 'hooks', 'session-start.mjs');
-const CODEX_SESSION_START = join(REPO_ROOT, 'codex', 'hooks', 'session-start.mjs');
 
 describe('session-start offline diagnostics', () => {
   it('reports mise.toml missing binary, untrusted config, or uninstalled tools', () => {
@@ -121,7 +120,7 @@ describe('session-start offline diagnostics', () => {
       assert.equal(claude.status, 0, claude.stderr);
       assert.match(JSON.parse(claude.stdout).hookSpecificOutput.additionalContext, /next \^15\.0\.0/);
 
-      const codex = spawnSync(process.execPath, [CODEX_SESSION_START], {
+      const codex = spawnSync(process.execPath, [SESSION_START, '--codex'], {
         input: JSON.stringify({ cwd: dir }),
         env: { ...process.env, CLAUDE_PROJECT_DIR: '' },
         encoding: 'utf8',

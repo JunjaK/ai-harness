@@ -9,7 +9,7 @@ set -u
 
 OWNER=JunjaK
 REPO=JunjaK/ai-harness
-MANIFESTS=(.claude-plugin/plugin.json .claude-plugin/marketplace.json codex/.codex-plugin/plugin.json)
+MANIFESTS=(.claude-plugin/plugin.json .claude-plugin/marketplace.json .codex-plugin/plugin.json)
 
 ROOT=$(git rev-parse --show-toplevel) || exit 1
 cd "$ROOT" || exit 1

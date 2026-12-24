@@ -110,7 +110,7 @@ node scripts/harness.mjs verify --changed main # Run authoritative gates + diff 
 
 ### Codex
 
-Codex automatically discovers this repository's four `.agents/skills/` links (`$harness-init`, `$harness-team`, `$harness-debug`, `$harness-relay`) and `codex/hooks/hooks.json` (`SessionStart` including `clear|compact|fork`, `PreToolUse(Bash)`, and `Stop` Korean reply check — all backed by the same Node.js core in `hooks/`).
+Codex automatically discovers this repository's four `.agents/skills/` links (`$harness-init`, `$harness-team`, `$harness-debug`, `$harness-relay`) and `codex/hooks.json` (registered in root `.codex-plugin/plugin.json`, covering `SessionStart` including `clear|compact|fork`, `PreToolUse(Bash)`, and `Stop` Korean reply check — all backed directly by the shared Node.js core in `hooks/`).
 
 | Codex entry point | Supported behavior |
 |---|---|
@@ -220,12 +220,10 @@ Codex hook checks compound commands, launch wrappers (`timeout`, `nice`,
 program names, and `xargs` for these prefixes. Unrecognized programs with a
 visible forbidden command are denied; quoted literal text is ignored. Codex
 `.rules` alone cannot cover commands that
-stay inside its sandbox. To install a preset from the Codex plugin, copy
-`<codex-plugin>/hooks/presets/solo-pr.json` (or `solo-direct.json` / `strict.json` / `toy.json`) to
-the project config path; the Claude plugin uses
-`<claude-plugin>/hooks/guardrails/presets/`. If no config exists, neither hook
-changes command behavior. Run `node scripts/run-tests.mjs` (or `python3 codex/hooks/tests/run.py` and
-`bash hooks/guardrails/tests/run.sh`) to check both adapters.
+stay inside its sandbox. To install a preset from either plugin, copy
+`<plugin>/hooks/guardrails/presets/solo-pr.json` (or `solo-direct.json` / `strict.json` / `toy.json`) to
+the project config path. If no config exists, neither hook
+changes command behavior. Run `node scripts/run-tests.mjs` and `node scripts/harness.mjs check` to check all adapters.
 
 Limits: the hook targets mistakes, not deliberate evasion (a script file or alias that runs `git push` is not seen). Codex tool hooks are not a complete enforcement boundary, and most subagent tool calls do not run this hook; keep server-side branch protection. Windows Git Bash and Codex Windows hook invocation are not yet verified. A generator command is still planned.
 
@@ -335,9 +333,10 @@ junjak-ai-harness/
 ├── .claude-plugin/
 │   ├── plugin.json              # Claude plugin manifest (registers gate + jev MCP servers)
 │   └── marketplace.json         # Claude marketplace definition
+├── .codex-plugin/
+│   └── plugin.json              # Codex plugin manifest (packages repo root; points to codex/skills/ & codex/hooks.json)
 ├── codex/
-│   ├── .codex-plugin/plugin.json
-│   ├── hooks/                   # hooks.json + thin Node forwarders to hooks/ + presets/
+│   ├── hooks.json               # Codex hooks calling hooks/{session-start,pre-bash,reply-language}.mjs --codex
 │   └── skills/                  # harness-init, harness-team, harness-debug, harness-relay
 ├── commands/                    # 9 focused solo commands
 │   ├── team-init.md             # /team-init

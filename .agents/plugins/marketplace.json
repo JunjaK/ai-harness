@@ -8,7 +8,7 @@
       "name": "junjak-ai-harness",
       "source": {
         "source": "local",
-        "path": "./codex"
+        "path": "./"
       },
       "policy": {
         "installation": "AVAILABLE",
