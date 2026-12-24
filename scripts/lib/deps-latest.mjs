@@ -1,18 +1,23 @@
 // npm registry version advisor: picks the highest compatible stable version past its cool-down period
 // (3 days default, 7 days across major bumps), checking peer dependencies and security advisories.
 
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
 import { compareVersions, diffType, isStable, satisfies, sortDescending } from './semver-lite.mjs';
 
 export const REGISTRY = 'https://registry.npmjs.org';
 export const WAIT_DAYS = { major: 7, other: 3 };
+export const DEFAULT_CACHE_DIR = join(tmpdir(), 'ai-harness-deps-cache');
+export const DEFAULT_CACHE_TTL_MS = 6 * 3_600_000;
 const NAME = /^(?:@[a-z0-9~-][a-z0-9._~-]*\/)?[a-z0-9~-][a-z0-9._~-]*$/;
 const DAY = 86_400_000;
 const CANDIDATE_LIMIT = 300;
 const SEVERITY_ORDER = ['critical', 'high', 'moderate', 'low'];
 const SEVERITY_LABEL = { critical: '심각', high: '높음', moderate: '중간', low: '낮음' };
+const MANAGERS = { pnpm: ['add', 'install', 'i', 'update', 'up'], npm: ['install', 'i', 'add'], yarn: ['add'], bun: ['add', 'install', 'i'] };
+const INSTALL_VALUE_FLAGS = new Set(['--filter', '-F', '-C', '--dir', '--prefix', '--registry', '--workspace', '--cwd', '--tag']);
 
 /**
  * @typedef {{ name?: string, version?: string, dependencies?: Record<string, string>, peerDependencies?: Record<string, string>, peerDependenciesMeta?: Record<string, { optional?: boolean }>, deprecated?: string }} PackageJson
@@ -261,13 +266,71 @@ export function choose({ name, doc, project, current, advisories = null, now = D
 }
 
 /**
- * Look up a package on the npm registry and compute the recommended version.
+ * Compute cache file path for a package name inside `cacheDir`.
+ * @param {string} cacheDir
  * @param {string} name
- * @param {{ root?: string, current?: string | null, fetch?: Fetch, now?: number, timeout?: number, registry?: string }} [o]
+ */
+export function cacheFilePath(cacheDir, name) {
+  return join(cacheDir, `${encodeURIComponent(name)}.json`);
+}
+
+/**
+ * Read a cached registry document if present and younger than `ttlMs`.
+ * @param {string} cacheDir
+ * @param {string} name
+ * @param {{ now?: number, ttlMs?: number }} [o]
+ * @returns {any | null}
+ */
+export function readCachedDoc(cacheDir, name, { now = Date.now(), ttlMs = DEFAULT_CACHE_TTL_MS } = {}) {
+  const entry = readJson(cacheFilePath(cacheDir, name));
+  if (!entry || typeof entry !== 'object' || typeof entry.fetchedAt !== 'number' || !entry.doc) return null;
+  if (now - entry.fetchedAt > ttlMs) return null;
+  return entry.doc;
+}
+
+/**
+ * Persist a minimal registry document (versions/time/dist-tags/repository) atomically to `cacheDir`.
+ * @param {string} cacheDir
+ * @param {string} name
+ * @param {any} doc
+ * @param {number} [now]
+ */
+export function writeCachedDoc(cacheDir, name, doc, now = Date.now()) {
+  try {
+    mkdirSync(cacheDir, { recursive: true });
+    const file = cacheFilePath(cacheDir, name);
+    const tmp = `${file}.${process.pid}.tmp`;
+    const slim = {
+      'dist-tags': doc?.['dist-tags'],
+      repository: doc?.repository,
+      time: doc?.time,
+      versions: doc?.versions,
+    };
+    writeFileSync(tmp, JSON.stringify({ fetchedAt: now, doc: slim }));
+    renameSync(tmp, file);
+  } catch {
+    // Cache writes are best-effort and never fail a lookup
+  }
+}
+
+/**
+ * Look up a package on the npm registry (or local cache) and compute the recommended version.
+ * @param {string} name
+ * @param {{ root?: string, current?: string | null, fetch?: Fetch, now?: number, timeout?: number, registry?: string, cacheDir?: string | null, cacheTtlMs?: number, cacheOnly?: boolean }} [o]
  */
 export async function lookup(
   name,
-  { root, current, fetch = /** @type {Fetch} */ (globalThis.fetch), now = Date.now(), timeout = 8000, registry = REGISTRY } = {},
+  {
+    root,
+    current,
+    fetch = /** @type {Fetch} */ (globalThis.fetch),
+    now = Date.now(),
+    timeout = 8000,
+    registry = REGISTRY,
+    cacheDir = null,
+    cacheTtlMs = DEFAULT_CACHE_TTL_MS,
+    cacheOnly = false,
+  } = {},
 ) {
   if (!validName(name)) return { name, error: 'npm 패키지 이름 형식이 아님' };
   const project = root ? readProject(root) : null;
@@ -276,11 +339,18 @@ export async function lookup(
   if ((typeof declared === 'string' && declared.startsWith('npm:')) || (real?.name && real.name !== name)) {
     return { name, alias: { target: real?.name ?? String(declared).slice(4).replace(/@[^@]*$/, ''), version: real?.version ?? null } };
   }
-  const found = await getJson(`${registry}/${name.replace('/', '%2F')}`, { fetch, timeout });
-  if (!found.ok) return { name, error: found.reason };
+  const cached = cacheDir ? readCachedDoc(cacheDir, name, { now, ttlMs: cacheTtlMs }) : null;
+  let doc = cached;
+  if (!doc) {
+    if (cacheOnly) return { name, error: '로컬 캐시에 없음' };
+    const found = await getJson(`${registry}/${name.replace('/', '%2F')}`, { fetch, timeout });
+    if (!found.ok) return { name, error: found.reason };
+    doc = found.data;
+    if (cacheDir) writeCachedDoc(cacheDir, name, doc, now);
+  }
   const installed = current ?? project?.installedOf(name)?.version ?? null;
-  const advisories = installed ? await fetchAdvisories(name, installed, { fetch, timeout, registry }) : [];
-  return choose({ name, doc: found.data, project, current: installed, advisories, now });
+  const advisories = installed && !cacheOnly ? await fetchAdvisories(name, installed, { fetch, timeout, registry }) : [];
+  return choose({ name, doc, project, current: installed, advisories, now });
 }
 
 /** @param {Evaluation} e */
@@ -330,4 +400,57 @@ export function formatReport(result) {
     lines.push(`  - major가 바뀝니다: 올리기 전에 릴리스 글·마이그레이션 가이드를 읽으세요${result.releases ? ` ${result.releases}/releases` : ''}`);
   }
   return lines;
+}
+
+/**
+ * Extract explicitly named npm packages from shell install commands (`pnpm add`, `npm install`, `yarn add`, `bun add`).
+ * @param {string} command
+ * @returns {{ name: string, spec: string | null }[]}
+ */
+export function findInstalls(command) {
+  /** @type {Map<string, string | null>} */
+  const found = new Map();
+  for (const segment of command.split(/&&|\|\||[;|\n]/)) {
+    const tokens = segment.trim().split(/\s+/).map((t) => t.replace(/^['"]|['"]$/g, ''));
+    const at = tokens.findIndex((t) => Object.hasOwn(MANAGERS, t));
+    if (at === -1) continue;
+    const verbs = MANAGERS[/** @type {keyof typeof MANAGERS} */ (tokens[at])];
+    const verb = tokens.findIndex((t, i) => i > at && verbs.includes(t));
+    if (verb === -1) continue;
+    for (let i = verb + 1; i < tokens.length; i += 1) {
+      const token = tokens[i];
+      if (INSTALL_VALUE_FLAGS.has(token)) {
+        i += 1;
+        continue;
+      }
+      if (token.startsWith('-') || token === '') continue;
+      const cut = token.lastIndexOf('@');
+      const name = cut > 0 ? token.slice(0, cut) : token;
+      const spec = cut > 0 ? token.slice(cut + 1) : null;
+      if (validName(name) && (spec === null || !/[:/]/.test(spec))) found.set(name, spec);
+    }
+  }
+  return [...found].map(([name, spec]) => ({ name, spec }));
+}
+
+/**
+ * Build a concise non-blocking advisory when an installed version violates cool-down, trails a major bump, or has advisories.
+ * @param {Awaited<ReturnType<typeof lookup>>} result
+ * @returns {string | null}
+ */
+export function installNotice(result) {
+  if ('error' in result || 'alias' in result || !result.installed || !result.latest) return null;
+  const { installed, recommended, best, latest } = result;
+  const tooNew = Boolean(best && (compareVersions(installed, best.version) ?? 0) > 0);
+  const behind = Boolean(recommended && (compareVersions(installed, recommended.version) ?? 0) < 0 && result.jump === 'major');
+  const vulnerable = (result.advisories ?? []).length > 0;
+  if (!tooNew && !behind && !vulnerable) return null;
+  const parts = [`${result.name} ${installed}을 설치했습니다`];
+  if (tooNew) {
+    const self = latest.version === installed ? latest : null;
+    parts.push(`권장은 ${best?.version}입니다${self && self.blockers.length > 0 ? `(${reasons(self.blockers)})` : ''}`);
+  }
+  if (behind) parts.push(`최신은 ${latest.version}이고 호환되는 권장은 ${recommended?.version}입니다`);
+  if (vulnerable) parts.push(`이 버전에 알려진 취약점이 있습니다(${severityCounts(result.advisories ?? [])})`);
+  return `${parts.join('. ')}. \`harness.mjs deps:latest ${result.name}\`로 이유를 확인하세요`;
 }

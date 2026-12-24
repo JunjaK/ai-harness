@@ -43,6 +43,10 @@ describe('buildAgyBundle and verifyAgyBundle', () => {
       assert.equal(existsSync(join(outDir, 'agents')), false);
       assert.equal(existsSync(join(outDir, 'hooks', 'hooks.json')), false);
       assert.equal(existsSync(join(outDir, 'hooks.json')), true);
+      assert.equal(existsSync(join(outDir, 'hooks', 'post-bash.mjs')), true);
+      assert.equal(existsSync(join(outDir, 'templates', 'eslint', 'harness-rules.mjs')), true);
+      const agyHooks = JSON.parse(readFileSync(join(outDir, 'hooks.json'), 'utf8'));
+      assert.ok(Array.isArray(agyHooks['junjak-ai-harness']?.PostToolUse));
 
       const check = verifyAgyBundle(outDir);
       assert.deepEqual(check.errors, []);
