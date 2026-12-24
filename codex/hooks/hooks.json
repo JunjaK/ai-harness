@@ -6,8 +6,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${PLUGIN_ROOT}/hooks/guardrails.py\"",
-            "commandWindows": "py -3 \"${PLUGIN_ROOT}/hooks/guardrails.py\"",
+            "command": "node \"${PLUGIN_ROOT}/hooks/pre-bash.mjs\"",
+            "commandWindows": "node \"${PLUGIN_ROOT}/hooks/pre-bash.mjs\"",
             "timeout": 15,
             "statusMessage": "Checking AI Harness guardrails"
           }
@@ -16,12 +16,27 @@
     ],
     "SessionStart": [
       {
-        "matcher": "startup|resume",
+        "matcher": "startup|resume|clear|compact|fork",
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"${PLUGIN_ROOT}/hooks/session-start.sh\"",
+            "command": "node \"${PLUGIN_ROOT}/hooks/session-start.mjs\"",
+            "commandWindows": "node \"${PLUGIN_ROOT}/hooks/session-start.mjs\"",
+            "timeout": 15,
             "statusMessage": "Checking AI Harness workspace"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${PLUGIN_ROOT}/hooks/reply-language.mjs\"",
+            "commandWindows": "node \"${PLUGIN_ROOT}/hooks/reply-language.mjs\"",
+            "timeout": 10,
+            "statusMessage": "Checking AI Harness reply language"
           }
         ]
       }

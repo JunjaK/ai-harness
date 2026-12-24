@@ -1,6 +1,6 @@
 {
   "name": "junjak-ai-harness",
-  "description": "TypeScript-first multi-agent team workflow harness for Claude — greenfield bootstrap, 5-phase TDD with lightweight verification, deferred batched QA, opt-in branch guardrails, two-tier model routing, per-session run state, lifecycle-managed documents and LLM wiki, continuous learning, optional personal-brain pairing, and ultracode Workflow orchestration",
+  "description": "Lean TypeScript-first personal developer harness for Claude, Codex, and Antigravity — authoritative verify & comment hygiene gates, systematic debugging, contract-sync, ego-browser E2E & agentic QA, opt-in branch guardrails via resident MCP gate, npm deps & worktree pruning CLI, lifecycle-managed docs + LLM wiki, and optional personal-brain pairing",
   "version": "1.40.0",
   "author": {
     "name": "Junjak",
@@ -10,14 +10,15 @@
   "repository": "https://github.com/JunjaK/ai-harness",
   "license": "MIT",
   "keywords": [
-    "team-workflow",
-    "greenfield-bootstrap",
-    "multi-agent",
+    "developer-harness",
+    "verify",
+    "guardrails",
     "tdd",
     "typescript",
-    "opus",
-    "orchestration",
-    "agent-teams"
+    "antigravity",
+    "codex",
+    "e2e",
+    "knowledge-base"
   ],
   "userConfig": {
     "jev_provider": {
@@ -45,7 +46,7 @@
     "jev_qa_crosscheck": {
       "type": "boolean",
       "title": "QA cross-check",
-      "description": "agentic-testing and /team-qa ask the configured decision provider for a second opinion on each verdict (never changes the verdict).",
+      "description": "agentic-testing asks the configured decision provider for a second opinion on each verdict (never changes the verdict).",
       "default": true
     },
     "jev_stop_gate": {
@@ -56,12 +57,22 @@
     },
     "korean_reply": {
       "type": "boolean",
-      "title": "Korean reply check",
-      "description": "When a final reply is written in English sentences (2+ sentences, more than the Korean ones; code, paths and URLs ignored), send it back once to be rewritten in Korean. Local check, nothing is sent.",
+      "title": "Korean reply & narration check",
+      "description": "When a final reply or pre-tool progress narration is written in English sentences (code, paths and URLs ignored), remind or send back once to rewrite in Korean. Local check, nothing is sent.",
       "default": false
     }
   },
   "mcpServers": {
+    "gate": {
+      "command": "node",
+      "args": [
+        "${CLAUDE_PLUGIN_ROOT}/mcp/gate.mjs"
+      ],
+      "env": {
+        "CLAUDE_PROJECT_DIR": "${CLAUDE_PROJECT_DIR}",
+        "CLAUDE_PLUGIN_OPTION_KOREAN_REPLY": "${user_config.korean_reply}"
+      }
+    },
     "jev": {
       "command": "node",
       "args": [
