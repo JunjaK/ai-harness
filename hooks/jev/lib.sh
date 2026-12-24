@@ -71,7 +71,7 @@ jev_number() {  # jev_number <jq path> <default> → the config value when it is
 JEV_REDACT='walk(if type == "string" then
   gsub("-----BEGIN [A-Z ]*PRIVATE KEY-----[\\s\\S]*?-----END [A-Z ]*PRIVATE KEY-----"; "[REDACTED PRIVATE KEY]")
   | gsub("\\b(sk|pk|rk)-[A-Za-z0-9_-]{16,}"; "[REDACTED]")
-  | gsub("\\b(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|xox[abprs]-[A-Za-z0-9-]{10,})"; "[REDACTED]")
+  | gsub("\\b(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{16,}|xox[abprs]-[A-Za-z0-9-]{10,})"; "[REDACTED]")
   | gsub("\\beyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}"; "[REDACTED JWT]")
   | gsub("(?<k>(Bearer|Basic) )[A-Za-z0-9._~+/=-]{12,}"; "\(.k)[REDACTED]")
   | gsub("(?<k>://[^/\\s:@]+:)[^/\\s@]+@"; "\(.k)[REDACTED]@")

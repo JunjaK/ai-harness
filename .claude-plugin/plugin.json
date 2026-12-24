@@ -20,22 +20,38 @@
     "agent-teams"
   ],
   "userConfig": {
+    "jev_provider": {
+      "type": "string",
+      "title": "Decision model provider",
+      "description": "Optional. Decision provider for QA cross-check and completion claim check: 'jev' (TypeSafe, default) or 'gemini-decision' (Google Gemini Decision 2).",
+      "options": [
+        "jev",
+        "gemini-decision"
+      ],
+      "default": "jev"
+    },
     "jev_api_key": {
       "type": "string",
-      "title": "Jev API key (TypeSafe)",
-      "description": "Optional. With a key, the Jev checks below can run; stored in the OS credential store. Their inputs are sent to TypeSafe after common secrets are masked.",
+      "title": "Decision API key: Jev (TypeSafe)",
+      "description": "Optional. Used when provider is 'jev'; stored in the OS credential store. Inputs are sent to TypeSafe after common secrets are masked.",
+      "sensitive": true
+    },
+    "gemini_api_key": {
+      "type": "string",
+      "title": "Decision API key: Gemini Decision",
+      "description": "Optional. Used when provider is 'gemini-decision' (model gemini-decision-2); stored in the OS credential store. Use a paid-tier project key if you do not want inputs used for product improvement.",
       "sensitive": true
     },
     "jev_qa_crosscheck": {
       "type": "boolean",
-      "title": "Jev QA cross-check",
-      "description": "agentic-testing and /team-qa ask Jev for a second opinion on each verdict (never changes the verdict).",
+      "title": "QA cross-check",
+      "description": "agentic-testing and /team-qa ask the configured decision provider for a second opinion on each verdict (never changes the verdict).",
       "default": true
     },
     "jev_stop_gate": {
       "type": "boolean",
-      "title": "Jev stop gate",
-      "description": "After a reply that claims verified or finished work, note it when this turn's tool output shows no check for it. Sends the last prompt, reply and this turn's tool output.",
+      "title": "Completion claim check (stop gate)",
+      "description": "After a reply that claims verified or finished work, note it when this turn's tool output shows no check for it. Sends the last prompt, reply, and this turn's tool output after masking common secrets.",
       "default": false
     },
     "korean_reply": {
@@ -52,10 +68,12 @@
         "${CLAUDE_PLUGIN_ROOT}/mcp/jev.mjs"
       ],
       "env": {
+        "CLAUDE_PLUGIN_OPTION_JEV_PROVIDER": "${user_config.jev_provider}",
         "CLAUDE_PLUGIN_OPTION_JEV_API_KEY": "${user_config.jev_api_key}",
+        "CLAUDE_PLUGIN_OPTION_GEMINI_API_KEY": "${user_config.gemini_api_key}",
         "CLAUDE_PLUGIN_OPTION_JEV_QA_CROSSCHECK": "${user_config.jev_qa_crosscheck}",
-        "CLAUDE_PROJECT_DIR": "${CLAUDE_PROJECT_DIR}",
-        "CLAUDE_PLUGIN_OPTION_JEV_STOP_GATE": "${user_config.jev_stop_gate}"
+        "CLAUDE_PLUGIN_OPTION_JEV_STOP_GATE": "${user_config.jev_stop_gate}",
+        "CLAUDE_PROJECT_DIR": "${CLAUDE_PROJECT_DIR}"
       }
     }
   }
