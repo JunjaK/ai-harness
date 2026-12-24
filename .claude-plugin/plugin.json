@@ -1,7 +1,7 @@
 {
   "name": "junjak-ai-harness",
   "description": "Lean TypeScript-first personal developer harness for Claude, Codex, and Antigravity — authoritative verify & comment hygiene gates, systematic debugging, contract-sync, ego-browser E2E & agentic QA, opt-in branch guardrails via resident MCP gate, npm deps & worktree pruning CLI, lifecycle-managed docs + LLM wiki, and optional personal-brain pairing",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "author": {
     "name": "Junjak",
     "email": "haring157@gmail.com"
