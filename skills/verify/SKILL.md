@@ -25,7 +25,8 @@ node "<this skill's base directory>/scripts/verify.mjs" [--changed <base-ref>] [
 ```
 
 - Run from anywhere inside the repo; it finds the repo root and reads `verify.json` there (in a linked worktree without one, the primary tree's).
-- `--changed <base-ref>`: test steps that define a `changed` command run it with `{base}` filled in; the others run in full, and the block says so. Use the base ref the run started from.
+- `--changed <base-ref>`: test steps that define a `changed` command run it with `{base}` filled in; the others run in full, and the block says so. If a `changed` test command finds 0 affected tests (e.g., Vitest/Jest "No test files found" / pnpm "No projects matched"), `verify.mjs` automatically falls back to that step's `run` (full) command without re-running an identical full command that already passed. Use the base ref the run started from.
+- **False-pass detection**: commands that swallow failures (`|| true`, `|| :`, `|| exit 0`, `--exit-zero`, `ignoreFailures=true`, or Gradle `ktlint`/`detekt`/`test` blocks with `ignoreFailures = true`) are rejected as `안 됨` rather than counted as a pass.
 - `--only`: a comma list of step names, for a quick re-check of one gate.
 - Output: the block on stdout and in `_workspace/verify/<branch>.md`. Exit `0` 됨 · `1` 안 됨 · `3` 미검증 · `2` configuration or usage error (no or invalid `verify.json`, unknown step, a `--changed` ref that is not a commit).
 
@@ -64,6 +65,16 @@ node "<this skill's base directory>/scripts/plant.mjs" --restore
 - The original is restored afterwards — also on interrupt — and its sha256 is checked. A backup left by a killed run (`_workspace/verify/plant/`) blocks the next plant until `--restore`.
 - Refuses files outside the repo, under `_workspace/` or `.git` (any case), reached through a symlink, or ignored by git.
 - Do not plant by hand with `sed` and a backup copy: a forgotten restore commits broken code.
+
+## 4. Lightweight security check (solo & team)
+
+Even outside a full multi-agent team run, inspect the diff against the base branch whenever changes touch auth, input handling, secrets, logging, data access, or dependencies:
+
+- **Secrets**: no hardcoded API keys, tokens, passwords, or private keys in code, configs, fixtures, or docs — environment variable names only.
+- **Logs & error messages**: no plaintext passwords, tokens, or PII in logs; error responses do not leak internal stack traces, queries, or credentials.
+- **Authorization**: new or modified endpoints/actions enforce authentication and authorization; changing URL or body IDs cannot read or mutate another user's/tenant's data (IDOR).
+- **Input & request validation**: untrusted input is validated on the server; no SQL/command/path injection or unsafe HTML rendering (`v-html`, `dangerouslySetInnerHTML`); state-changing endpoints protect against CSRF.
+- **Handling**: fix critical/high issues and re-verify before reporting done. Verify behavioral security findings locally rather than guessing; mark unchecked items explicitly as `미검증` instead of omitting them.
 
 ## Result
 

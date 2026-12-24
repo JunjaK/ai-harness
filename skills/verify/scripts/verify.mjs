@@ -25,9 +25,17 @@ import { fileURLToPath } from 'node:url';
 /** @typedef {(command: string, cwd: string, timeoutMs: number) => { status: number | null, output: string, timedOut: boolean }} Runner */
 
 export const PROFILE_FILE = join('.claude', 'project-profile', 'verify.json');
+export const MAX_BUFFER = 64 * 1024 * 1024;
 const KINDS = new Set(['exit', 'errors', 'test']);
 const STEP_KEYS = new Set(['name', 'kind', 'run', 'cwd', 'baseline', 'failBaseline', 'changed', 'timeoutMinutes']);
 const REF = /^[A-Za-z0-9._/@~^-]+$/;
+const GRADLE_TASKS = /** @type {[RegExp, string][]} */ ([
+  [/^:?(?:[\w-]+:)*ktlint\w*$/i, 'ktlint'],
+  [/^:?(?:[\w-]+:)*detekt\w*$/i, 'detekt'],
+  [/^:?(?:[\w-]+:)*checkstyle\w*$/i, 'checkstyle'],
+  [/^:?(?:[\w-]+:)*spotless\w*$/i, 'spotless'],
+  [/^:?(?:[\w-]+:)*test\w*$/i, 'test'],
+]);
 
 /**
  * Validate verify.json. Unknown keys are errors, so a typo (`baseLine`) cannot silently drop a baseline.
@@ -104,12 +112,15 @@ export function countErrors(output) {
  */
 export function countTests(output) {
   const text = plain(output);
+  if (/^[ \t]*No projects (?:matched the filters|found) in "[^\r\n]*"[ \t]*$/m.test(text)) return { total: 0, failed: 0 };
   const num = (/** @type {RegExp} */ re, /** @type {string} */ s) => {
     const m = re.exec(s);
     return m ? Number(m[1]) : 0;
   };
   const node = /ℹ tests (\d+)/.exec(text);
   if (node) return { total: Number(node[1]), failed: num(/ℹ fail (\d+)/, text) };
+  const tap = /^# tests (\d+)/m.exec(text);
+  if (tap) return { total: Number(tap[1]), failed: num(/^# fail (\d+)/m, text) };
   const vitest = /^\s*Tests\s+([^\n(]*)\((\d+)\)/m.exec(text);
   if (vitest) return { total: Number(vitest[2]), failed: num(/(\d+) failed/, vitest[1]) };
   const jest = /^Tests:\s+([^\n]*?)(\d+) total/m.exec(text);
@@ -130,6 +141,82 @@ export function countTests(output) {
   }
   const gradle = /(\d+) tests completed, (\d+) failed/.exec(text);
   if (gradle) return { total: Number(gradle[1]), failed: Number(gradle[2]) };
+  // Runners emit a message without counts when zero test files matched (e.g. Vitest/Jest --changed)
+  if (/No (?:affected )?test files found\b|No (?:affected )?tests found(?:,| related to files changed|\b)|No affected tests\b/i.test(text)) {
+    return { total: 0, failed: 0 };
+  }
+  return null;
+}
+
+/**
+ * Strip single- and double-quoted literals so flags/operators inside string arguments do not false-positive.
+ * @param {string} command
+ */
+function stripQuoted(command) {
+  let out = '';
+  let quote = '';
+  for (let i = 0; i < command.length; i += 1) {
+    const ch = command[i];
+    if (quote) {
+      if (quote === '"' && ch === '\\') {
+        i += 1;
+      } else if (ch === quote) {
+        quote = '';
+      }
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      quote = ch;
+      out += ' ';
+    } else {
+      out += ch;
+    }
+  }
+  return out;
+}
+
+/**
+ * Detect commands or project build configs that mute failures (false passes):
+ * shell exit-code swallowing (`|| true`, `|| :`, `|| exit 0`, `; true`), `--exit-zero`, `ignoreFailures=true`,
+ * or Gradle `ignoreFailures = true` / `ignoreFailures.set(true)` in `build.gradle(.kts)`.
+ * @param {string} command
+ * @param {string} cwd
+ * @returns {string | null}
+ */
+export function detectMutedFailure(command, cwd) {
+  const unquoted = stripQuoted(command).trim();
+  const shellMute = /(\|\||;)\s*(true|:|exit\s+0)(?=\s*($|[;&|]))/.exec(unquoted);
+  if (shellMute) return `command swallows exit status with \`${shellMute[0].trim()}\``;
+  if (/(?:^|\s)--exit-zero(?=\s|$)/.test(unquoted)) return 'command uses `--exit-zero`';
+  if (/(?:^|\s)(?:-[DP])?ignoreFailures\s*=\s*true(?=\s|$)/i.test(unquoted)) return 'command sets `ignoreFailures=true`';
+
+  const words = unquoted.split(/\s+/).filter(Boolean);
+  const gradle = words.find((w) => /(^|[\\/])gradlew?(\.bat)?$/.test(w));
+  if (!gradle || !cwd) return null;
+  const at = words.findIndex((w) => w === '-p' || w === '--project-dir');
+  const inline = words.find((w) => w.startsWith('--project-dir='))?.slice('--project-dir='.length);
+  const dir = inline ?? (at === -1 ? dirname(gradle) : (words[at + 1] ?? '.'));
+  const file = ['build.gradle.kts', 'build.gradle'].map((name) => join(cwd, dir, name)).find((path) => existsSync(path));
+  if (!file) return null;
+  const text = readFileSync(file, 'utf8').replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
+  for (const [taskRe, name] of GRADLE_TASKS) {
+    if (!words.some((w) => taskRe.test(w))) continue;
+    const open = new RegExp(`^\\s*${name}\\s*\\{`, 'm').exec(text);
+    if (!open) continue;
+    let depth = 0;
+    let end = open.index;
+    for (let i = text.indexOf('{', open.index); i < text.length; i += 1) {
+      if (text[i] === '{') depth += 1;
+      else if (text[i] === '}' && (depth -= 1) === 0) {
+        end = i;
+        break;
+      }
+    }
+    if (/ignoreFailures\s*(=|\.set\s*\()\s*true/.test(text.slice(open.index, end))) {
+      const relFile = relative(cwd, file).split('\\').join('/');
+      return `${relFile} sets ${name} ignoreFailures = true`;
+    }
+  }
   return null;
 }
 
@@ -137,7 +224,7 @@ export function countTests(output) {
 export function runShell(command, cwd, timeoutMs) {
   // An outer `node --test` passes NODE_TEST_CONTEXT, which makes an inner one report in its internal format
   const { NODE_TEST_CONTEXT: _ignored, ...env } = process.env;
-  const r = spawnSync(command, { cwd, shell: true, encoding: 'utf8', timeout: timeoutMs, maxBuffer: 64 * 1024 * 1024, env });
+  const r = spawnSync(command, { cwd, shell: true, encoding: 'utf8', timeout: timeoutMs, maxBuffer: MAX_BUFFER, env });
   const timedOut = /** @type {NodeJS.ErrnoException | undefined} */ (r.error)?.code === 'ETIMEDOUT';
   return { status: r.error ? null : r.status, output: `${r.stdout ?? ''}\n${r.stderr ?? ''}${r.error ? `\n${r.error.message}` : ''}`, timedOut };
 }
@@ -150,10 +237,12 @@ const tailOf = (output) => plain(output).split('\n').filter((l) => l.trim()).sli
  * @param {StepSpec} spec
  * @param {string} command
  * @param {{ status: number | null, output: string, timedOut: boolean }} r
+ * @param {string | null} [mutedReason]
  * @returns {Step}
  */
-export function judge(spec, command, r) {
+export function judge(spec, command, r, mutedReason = null) {
   const base = { name: spec.name, command };
+  if (mutedReason) return { ...base, state: '안 됨', summary: `false pass blocked (${mutedReason}) — a check configured not to fail is not verification` };
   if (r.status === null) return { ...base, state: '안 됨', summary: r.timedOut ? `timed out after ${spec.timeoutMinutes} min` : 'the command did not start', tail: tailOf(r.output) };
   if (spec.kind === 'exit') {
     return r.status === 0 ? { ...base, state: '됨', summary: 'exit 0' } : { ...base, state: '안 됨', summary: `exit ${r.status}`, tail: tailOf(r.output) };
@@ -208,12 +297,40 @@ export function runVerify({ root, steps, only, changedBase, run = runShell, head
   const selected = only && only.length > 0 ? steps.filter((s) => only.includes(s.name)) : steps;
   /** @type {Step[]} */
   const results = [];
+  /** @type {Map<string, Step>} */
+  const passedByKey = new Map();
   for (const spec of selected) {
     const where = stepCwd(root, spec);
     if (!where.ok) return { ok: false, error: /** @type {string} */ (where.error) };
+    const cwd = /** @type {string} */ (where.cwd);
     const scoped = changedBase !== undefined && spec.changed !== undefined;
     const command = scoped ? /** @type {string} */ (spec.changed).replaceAll('{base}', /** @type {string} */ (changedBase)) : spec.run;
-    const step = judge(spec, command, run(command, /** @type {string} */ (where.cwd), spec.timeoutMinutes * 60_000));
+    const muted = detectMutedFailure(command, cwd);
+    if (muted) {
+      results.push(judge(spec, command, { status: 0, output: '', timedOut: false }, muted));
+      continue;
+    }
+    const raw = run(command, cwd, spec.timeoutMinutes * 60_000);
+    const parsedTests = spec.kind === 'test' ? countTests(raw.output) : null;
+    // When --changed finds 0 affected tests, fall back to the full test command (reusing it if already passed).
+    if (scoped && spec.kind === 'test' && raw.status !== null && parsedTests !== null && parsedTests.total === 0 && spec.run !== command) {
+      const fullKey = `${cwd}\0${spec.run}`;
+      const prior = passedByKey.get(fullKey);
+      if (prior) {
+        results.push({ name: spec.name, state: prior.state, command: spec.run, summary: `${prior.summary} · 0 affected vs ${changedBase} → reused passing full run` });
+        continue;
+      }
+      const fullMuted = detectMutedFailure(spec.run, cwd);
+      const fallback = fullMuted
+        ? judge(spec, spec.run, { status: 0, output: '', timedOut: false }, fullMuted)
+        : judge(spec, spec.run, run(spec.run, cwd, spec.timeoutMinutes * 60_000));
+      fallback.summary += ` · 0 affected vs ${changedBase} → fallback to full`;
+      if (fallback.state === '됨') passedByKey.set(fullKey, fallback);
+      results.push(fallback);
+      continue;
+    }
+    const step = judge(spec, command, raw);
+    if (step.state === '됨') passedByKey.set(`${cwd}\0${command}`, { ...step });
     if (changedBase !== undefined && spec.kind === 'test') step.summary += scoped ? ` · changed vs ${changedBase}` : ' · full run (no "changed" command)';
     results.push(step);
   }
