@@ -28,8 +28,8 @@ jobs:
         with:
           python-version: '3.x'
 
-      - name: Manifest, skill & reference checks
-        run: node scripts/check.mjs
+      - name: Manifest, skill, reference & agy bundle checks
+        run: node scripts/harness.mjs check
 
       - name: Node unit tests
         run: node scripts/run-tests.mjs --only node

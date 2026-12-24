@@ -11,20 +11,27 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 const NODE_TESTS = [
   'hooks/reply-language/tests/reply-language.test.mjs',
+  'hooks/tests/bash-judge.test.mjs',
+  'hooks/tests/narration-language.test.mjs',
+  'hooks/tests/session-start.test.mjs',
+  'mcp/tests/gate.test.mjs',
   'mcp/tests/jev-launcher.test.mjs',
   'skills/browser-e2e/scripts/qa-profile.test.mjs',
   'skills/verify/scripts/plant.test.mjs',
   'skills/verify/scripts/verify.test.mjs',
+  'scripts/tests/build-agy.test.mjs',
+  'scripts/tests/check-comments.test.mjs',
   'scripts/tests/check.test.mjs',
+  'scripts/tests/deps-latest.test.mjs',
+  'scripts/tests/harness.test.mjs',
+  'scripts/tests/worktree-prune.test.mjs',
 ];
 
 const PYTHON_SUITES = [
   { label: 'python:mcp', args: ['-m', 'unittest', 'discover', '-s', 'mcp/tests', '-p', 'test_*.py', '-v'] },
-  { label: 'python:codex-hooks', args: ['codex/hooks/tests/run.py'] },
 ];
 
 const SHELL_SUITES = [
-  { label: 'shell:guardrails', script: 'hooks/guardrails/tests/run.sh' },
   { label: 'shell:browser-guard', script: 'hooks/browser-guard/tests/run.sh' },
   { label: 'shell:jev', script: 'hooks/jev/tests/run.sh' },
 ];
@@ -64,7 +71,7 @@ function main(argv) {
   let ok = true;
 
   if (argv.includes('--check')) {
-    ok = runSuite('check', process.execPath, ['scripts/check.mjs']) && ok;
+    ok = runSuite('check', process.execPath, ['scripts/harness.mjs', 'check']) && ok;
   }
 
   if (only === null || only === 'node') {
