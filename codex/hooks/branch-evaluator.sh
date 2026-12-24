@@ -45,11 +45,17 @@ VALID='.version == 1
   and (.repos | type == "object")
   and ([.repos[] | (.branches // []) | type == "array"] | all)
   and ([.repos[] | (.branches // [])[] | (.pattern | type == "string")] | all)
-  and ([.repos[] | (.branches // [])[] | (.commit, .push, .merge) | select(. != null)]
+  and ([.repos[] | (.branches // [])[] | (.commit, .push, .merge, .forcePush, .delete, .destructive) | select(. != null)]
        | all(. == "allow" or . == "ask" or . == "deny"))'
 if ! jq -e "$VALID" "$CONFIG" >/dev/null 2>&1; then
-  emit deny "[guardrails] deny — $CONFIG is invalid (expected {\"version\": 1, \"repos\": {\"<path>\": {\"branches\": [{\"pattern\": \"<glob>\", \"commit|push|merge\": \"allow|ask|deny\"}]}}}). Fix the file, or ask the user to run the command."
+  emit deny "[guardrails] deny — $CONFIG is invalid (expected {\"version\": 1, \"repos\": {\"<path>\": {\"branches\": [{\"pattern\": \"<glob>\", \"commit|push|merge|forcePush|delete|destructive\": \"allow|ask|deny\"}]}}}). Fix the file, or ask the user to run the command."
 fi
+
+ACT_DEF='def act($a):
+  if $a == "forcePush" then (.forcePush // .push // "allow")
+  elif $a == "delete" then (.delete // .push // "allow")
+  elif $a == "delete_local" then (.delete // "allow")
+  else (.[$a] // "allow") end;'
 
 sev() { case "$1" in deny) echo 2 ;; ask) echo 1 ;; *) echo 0 ;; esac; }
 
@@ -63,12 +69,12 @@ record() {
 # Strictest value of <action> over one repo's rows, or over every repo's rows.
 strictest_repo() {
   jq -r --arg k "$1" --arg a "$2" \
-    '[(.repos[$k].branches // [])[] | .[$a] // "allow"]
+    "$ACT_DEF"' [(.repos[$k].branches // [])[] | act($a)]
      | if any(. == "deny") then "deny" elif any(. == "ask") then "ask" else "allow" end' "$CONFIG"
 }
 strictest_all() {
   jq -r --arg a "$1" \
-    '[.repos[] | (.branches // [])[] | .[$a] // "allow"]
+    "$ACT_DEF"' [.repos[] | (.branches // [])[] | act($a)]
      | if any(. == "deny") then "deny" elif any(. == "ask") then "ask" else "allow" end' "$CONFIG"
 }
 
@@ -78,7 +84,7 @@ lookup() {
   RV=allow
   RP=""
   rows=$(jq -r --arg k "$key" --arg a "$action" \
-    '(.repos[$k].branches // [])[] | [.pattern, (.[$a] // "allow")] | @tsv' "$CONFIG")
+    "$ACT_DEF"' (.repos[$k].branches // [])[] | [.pattern, act($a)] | @tsv' "$CONFIG")
   while IFS="$TAB" read -r pat val; do
     [ -n "$pat" ] || continue
     # shellcheck disable=SC2053 # glob match is intended
@@ -259,27 +265,45 @@ strip_quotes() {
 
 COMMIT_RE='(^|[^A-Za-z0-9_-])(commit|merge|rebase|cherry-pick|revert|am|pull)([^A-Za-z0-9_-]|$)'
 PUSH_RE='(^|[^A-Za-z0-9_-])push([^A-Za-z0-9_-]|$)'
+FORCE_FLAG_RE='(^|[^A-Za-z0-9_-])(-f|--force|--force-with-lease|--force-if-includes)([^A-Za-z0-9_-]|$)|push([[:space:]]+[^;&|]*)?[[:space:]]+\+'
+PUSH_DEL_RE='(^|[^A-Za-z0-9_-])(-d|--delete)([^A-Za-z0-9_-]|$)|push([[:space:]]+[^;&|]*)?[[:space:]]+:[^[:space:]"'\'']'
+BRANCH_DEL_RE='branch([[:space:]]+[^;&|]*)?[[:space:]]+(-d|-D|--delete)([^A-Za-z0-9_-]|$)'
+DESTRUCTIVE_RE='reset([[:space:]]+[^;&|]*)?[[:space:]]+--hard([^A-Za-z0-9_-]|$)|clean([[:space:]]+[^;&|]*)?[[:space:]]+(-[A-Za-z]*f|--force)([^A-Za-z0-9_-]|$)'
 has() { printf '%s' "$1" | grep -Eq "$2"; }
 has_gh_merge() {
   has "$1" '(^|[^A-Za-z0-9_-])gh([^A-Za-z0-9_-]|$)' \
     && has "$1" '(^|[^A-Za-z0-9_-])pr([^A-Za-z0-9_-]|$)' \
     && has "$1" '(^|[^A-Za-z0-9_-])merge([^A-Za-z0-9_-]|$)'
 }
+check_nested_verbs() {  # $1 text to inspect, $2 why
+  local t=$1 why=$2
+  has "$t" "$COMMIT_RE" && strict_all commit "$why"
+  if has "$t" "$PUSH_RE"; then
+    strict_all push "$why"
+    has "$t" "$FORCE_FLAG_RE" && strict_all forcePush "$why"
+    has "$t" "$PUSH_DEL_RE" && strict_all delete "$why"
+  fi
+  has "$t" "$BRANCH_DEL_RE" && strict_all delete_local "$why"
+  has "$t" "$DESTRUCTIVE_RE" && strict_all destructive "$why"
+  has_gh_merge "$t" && strict_all merge "$why"
+}
 
 # Nested or wrapped commands cannot be followed statically: if any write verb appears,
 # apply the strictest rule for that action.
+# Note: bash -c '...' / eval '...' execute single-quoted strings in the inner shell,
+# so inspect $CMD (not $NOSQ) when a shell wrapper is present.
 NOSQ=$(strip_quotes "$CMD" 1)
 NOQ=$(strip_quotes "$CMD" 0)
-NESTED=0
-has "$NOSQ" '\$\(|`|<\(' && NESTED=1
-has "$NOQ" '(^|[;&|[:space:]])(bash|sh|zsh|dash|ksh)[[:space:]]+-[A-Za-z]*c' && NESTED=1
-has "$NOQ" '(^|[;&|[:space:]])(eval|xargs)([[:space:]]|$)' && NESTED=1
-has "$NOQ" '(^|[;&|[:space:]])[({]' && NESTED=1
-if [ $NESTED -eq 1 ]; then
-  WHY='nested or wrapped command ($(...), backticks, sh -c, eval, xargs, or a subshell)'
-  has "$NOSQ" "$COMMIT_RE" && strict_all commit "$WHY"
-  has "$NOSQ" "$PUSH_RE" && strict_all push "$WHY"
-  has_gh_merge "$NOSQ" && strict_all merge "$WHY"
+SHELL_WRAP=0
+SUBSHELL=0
+has "$NOQ" '(^|[;&|[:space:]])([^[:space:];&|]*/)?(bash|sh|zsh|dash|ksh)[[:space:]]+(-[A-Za-z]*c|--command)([[:space:]]|$)' && SHELL_WRAP=1
+has "$NOQ" '(^|[;&|[:space:]])(eval|xargs)([[:space:]]|$)' && SHELL_WRAP=1
+has "$NOSQ" '\$\(|`|<\(' && SUBSHELL=1
+has "$NOQ" '(^|[;&|[:space:]])[({]' && SUBSHELL=1
+if [ $SHELL_WRAP -eq 1 ]; then
+  check_nested_verbs "$CMD" 'nested or wrapped command ($(...), backticks, sh -c, eval, xargs, or a subshell)'
+elif [ $SUBSHELL -eq 1 ]; then
+  check_nested_verbs "$NOSQ" 'nested or wrapped command ($(...), backticks, sh -c, eval, xargs, or a subshell)'
 fi
 
 # gh pr view with a 5 s limit (macOS has no GNU timeout).
@@ -335,13 +359,15 @@ do_switch() {  # $1 dir, then args after the subcommand
 }
 
 do_push() {  # $1 dir, then args after the subcommand
-  local dir=$1 remote_set=0 all=0 tags=0 r dst key v n
+  local dir=$1 remote_set=0 all=0 tags=0 forced=0 deleting=0 r ref_forced ref_del dst key v n
   local -a refs=()
   shift
   while [ $# -gt 0 ]; do
     case "$1" in
       --all | --mirror) all=1 ;;
       --tags) tags=1 ;;
+      -f | --force | --force-with-lease | --force-with-lease=* | --force-if-includes) forced=1 ;;
+      -d | --delete) deleting=1 ;;
       -o | --push-option | --repo | --receive-pack | --exec) shift ;;
       -*) ;;
       *'>' | *'<') shift ;;
@@ -356,22 +382,76 @@ do_push() {  # $1 dir, then args after the subcommand
     key=$(key_of "$dir") || return 0
     v=$(strictest_repo "$key" push)
     [ "$v" = allow ] || record "$v" "[guardrails] $v — git push --all/--mirror in repo \"$key\" pushes every branch, so the strictest push rule applies."
+    if [ $forced -eq 1 ]; then
+      v=$(strictest_repo "$key" forcePush)
+      [ "$v" = allow ] || record "$v" "[guardrails] $v — git push --force --all/--mirror in repo \"$key\" applies the strictest forcePush rule."
+    fi
     return 0
   fi
   n=${#refs[@]}
   if [ "$n" -eq 0 ]; then
+    if [ $deleting -eq 1 ]; then
+      judge "$dir" delete "" "git push --delete"
+      return 0
+    fi
+    if [ $forced -eq 1 ]; then
+      judge "$dir" forcePush "" "git push --force"
+      judge "$dir" push "" "git push"
+      return 0
+    fi
     [ $tags -eq 1 ] && return 0
     judge "$dir" push "" "git push"
     return 0
   fi
   for r in "${refs[@]}"; do
-    r=${r#+}
-    case "$r" in *:*) dst=${r#*:} ;; *) dst=$r ;; esac
+    ref_forced=0
+    ref_del=0
+    case "$r" in +*) ref_forced=1; r=${r#+} ;; esac
+    if [ $deleting -eq 1 ]; then
+      ref_del=1
+      dst=$r
+    else
+      case "$r" in
+        :*) ref_del=1; dst=${r#:} ;;
+        *:*) dst=${r#*:} ;;
+        *) dst=$r ;;
+      esac
+    fi
     [ -n "$dst" ] || continue
     [ "$dst" = HEAD ] && dst=""
     dst=${dst#refs/heads/}
     case "$dst" in refs/*) continue ;; esac
-    judge "$dir" push "$dst" "git push $r"
+    if [ $ref_del -eq 1 ]; then
+      judge "$dir" delete "$dst" "git push delete $dst"
+    elif [ $forced -eq 1 ] || [ $ref_forced -eq 1 ]; then
+      judge "$dir" forcePush "$dst" "git push --force $r"
+      judge "$dir" push "$dst" "git push $r"
+    else
+      judge "$dir" push "$dst" "git push $r"
+    fi
+  done
+}
+
+do_branch() {  # $1 dir, $2 unresolved, then args after `git branch`
+  local dir=$1 unresolved=$2 del=0 b
+  local -a targets=()
+  shift 2
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --) shift; while [ $# -gt 0 ]; do targets+=("$1"); shift; done; break ;;
+      -d | -D | --delete) del=1 ;;
+      -*) ;;
+      *) targets+=("$1") ;;
+    esac
+    shift
+  done
+  [ $del -eq 1 ] || return 0
+  if [ $unresolved -eq 1 ] || [ $LOC_KNOWN -eq 0 ] || [ ${#targets[@]} -eq 0 ]; then
+    strict_all delete_local "git branch --delete"
+    return 0
+  fi
+  for b in "${targets[@]}"; do
+    judge "$dir" delete_local "$b" "git branch --delete $b"
   done
 }
 
@@ -413,8 +493,42 @@ handle_git() {  # args after the program name
     push)
       if [ $unresolved -eq 1 ] || [ $LOC_KNOWN -eq 0 ]; then
         strict_all push "git push"
+        has " $* " "$FORCE_FLAG_RE" && strict_all forcePush "git push --force"
+        has " $* " "$PUSH_DEL_RE" && strict_all delete "git push --delete"
       else
         do_push "$dir" "$@"
+      fi
+      ;;
+    branch)
+      do_branch "$dir" "$unresolved" "$@"
+      ;;
+    reset)
+      case " $* " in
+        *" --hard "*)
+          if [ $unresolved -eq 1 ] || [ $LOC_KNOWN -eq 0 ]; then
+            strict_all destructive "git reset --hard"
+          else
+            judge "$dir" destructive "" "git reset --hard"
+          fi
+          ;;
+      esac
+      ;;
+    clean)
+      local arg force_clean=0
+      for arg in "$@"; do
+        case "$arg" in
+          --) break ;;
+          --force) force_clean=1 ;;
+          --*) ;;
+          -*f*) force_clean=1 ;;
+        esac
+      done
+      if [ $force_clean -eq 1 ]; then
+        if [ $unresolved -eq 1 ] || [ $LOC_KNOWN -eq 0 ]; then
+          strict_all destructive "git clean -f"
+        else
+          judge "$dir" destructive "" "git clean -f"
+        fi
       fi
       ;;
   esac
@@ -459,9 +573,7 @@ fail_closed_segment() {  # $1 segment, $2 why, $3 need_word
   # Quoted text is literal here; a $(...) inside double quotes was already caught by the NESTED check.
   t=$(strip_quotes "$1" 0)
   if [ "$3" = 1 ]; then has "$t" "$WORD_RE" || return 0; fi
-  has "$t" "$COMMIT_RE" && strict_all commit "$2"
-  has "$t" "$PUSH_RE" && strict_all push "$2"
-  has_gh_merge "$t" && strict_all merge "$2"
+  check_nested_verbs "$t" "$2"
 }
 
 LOC=$(canon_dir "$CWD") || LOC=$CWD

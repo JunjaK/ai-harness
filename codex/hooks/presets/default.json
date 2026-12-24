@@ -5,57 +5,64 @@
       "branches": [
         {
           "pattern": "main",
-          "commit": "deny",
-          "push": "deny",
-          "merge": "deny"
+          "commit": "ask",
+          "push": "ask",
+          "merge": "allow",
+          "forcePush": "deny",
+          "delete": "deny"
         },
         {
           "pattern": "master",
-          "commit": "deny",
-          "push": "deny",
-          "merge": "deny"
+          "commit": "ask",
+          "push": "ask",
+          "merge": "allow",
+          "forcePush": "deny",
+          "delete": "deny"
         },
         {
           "pattern": "prod",
           "commit": "deny",
           "push": "deny",
-          "merge": "deny"
+          "merge": "ask",
+          "forcePush": "deny",
+          "delete": "deny"
         },
         {
           "pattern": "prd",
           "commit": "deny",
           "push": "deny",
-          "merge": "deny"
+          "merge": "ask",
+          "forcePush": "deny",
+          "delete": "deny"
         },
         {
           "pattern": "production",
           "commit": "deny",
           "push": "deny",
-          "merge": "deny"
+          "merge": "ask",
+          "forcePush": "deny",
+          "delete": "deny"
         },
         {
           "pattern": "stage",
           "commit": "ask",
           "push": "ask",
-          "merge": "ask"
+          "merge": "allow",
+          "forcePush": "deny",
+          "delete": "ask"
         },
         {
           "pattern": "staging",
           "commit": "ask",
           "push": "ask",
-          "merge": "ask"
+          "merge": "allow",
+          "forcePush": "deny",
+          "delete": "ask"
         },
         {
-          "pattern": "dev",
-          "commit": "ask",
-          "push": "ask",
-          "merge": "ask"
-        },
-        {
-          "pattern": "develop",
-          "commit": "ask",
-          "push": "ask",
-          "merge": "ask"
+          "pattern": "*",
+          "forcePush": "ask",
+          "destructive": "ask"
         }
       ]
     }
