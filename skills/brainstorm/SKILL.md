@@ -1,24 +1,17 @@
 ---
 name: brainstorm
-description: Use BEFORE any solo/low-blast creative work — designing a feature, component, behavior change, or this harness itself — to turn an idea into an approved design through a lightweight collaborative dialogue. The solo counterpart to /team-brainstorm (which owns multi-file / cross-cutting / product / architecturally-uncertain work). Harness-owned; do NOT invoke any external brainstorming skill.
+description: Use BEFORE creative design work — designing a feature, component, behavior change, or this harness itself — to turn an idea into an approved design through a lightweight collaborative dialogue. Harness-owned; do NOT invoke any external brainstorming skill.
 ---
 
-# Brainstorm (Lightweight, Solo)
+# Brainstorm (Lightweight Design Dialogue)
 
-Turn an idea into a fully-formed design through natural collaborative dialogue — then hand off to the harness implementation pipeline. This is the **solo, low-ceremony** brainstorm. It is harness-owned; it replaces (and does not call) any external brainstorming skill.
+Turn an idea into a fully-formed design through natural collaborative dialogue — then hand off directly to implementation. This is harness-owned; it replaces (and does not call) any external brainstorming skill.
 
-## Route First (blast radius decides)
+## Scope First (right-size the ceremony)
 
-```
-Multi-file / cross-cutting (API+UI+state) / product feature / auth·payments·sensitive data
-  / genuine architectural uncertainty
-        → STOP. Use /team-brainstorm (Leader + Architects, cross-review, visual plan).
-
-Solo / local / throwaway / this harness / a single bounded change
-        → use THIS skill.
-```
-
-When unsure which side you're on, ask the user one routing question before designing.
+Scale the design depth to the blast radius:
+- **Small bounded change** → a few crisp sentences + explicit approval.
+- **Multi-file / cross-cutting / auth·payments·sensitive data / architectural uncertainty** → full Unknowns-First + 2-3 approaches + `_docs/intent/` & `_docs/active/planning/` spec + adversarial risk check (`reference/plan-review.md`).
 
 ## Unknowns First (name what you don't know)
 
@@ -54,7 +47,7 @@ Create a todo per item and complete in order:
 
 **Understanding the idea**
 - Check the current state first (files, docs, recent commits).
-- Assess scope: if the request is actually several independent subsystems, flag it and help decompose into sub-projects (each gets its own design → implementation cycle) rather than refining details of something that should be split. If it's genuinely multi-file/cross-cutting, that's the `/team-brainstorm` signal — route there.
+- Assess scope: if the request is actually several independent subsystems, flag it and help decompose into sub-projects (each gets its own design → implementation cycle) rather than refining details of something that should be split.
 - Ask questions **one at a time**. Focus on purpose, constraints, success criteria.
 - **Prefer labeled options (A/B/C, 1/2/3) over prose**, with your recommendation marked — the user decides fastest from an enumerated list. Open-ended is fine when a list doesn't fit.
 
@@ -80,7 +73,7 @@ The brainstorm produces **two** artifacts, on different axes — do not collapse
 - `related:` links the two both ways; register BOTH in `index.md` (the intent also in §④'s bucket).
 - A pure-`how` change later (the design shifts, the ask does not) edits the spec only. Rewriting an intent to match what got built is the failure this split prevents.
 - **Do NOT auto-commit.** The user gates commits — leave the files staged-or-unstaged for them.
-- Use the `docs-lifecycle` skill for foldering/status conventions, including its **Diagrams in docs** rule: draw branching flows, state changes, and component interactions in the intent/spec as inline Mermaid. An interactive HTML rendering is a separate, on-request `/plan-visualizer` step.
+- Use the `docs-lifecycle` skill for foldering/status conventions, including its **Diagrams in docs** rule: draw branching flows, state changes, and component interactions in the intent/spec as inline Mermaid.
 
 ## Spec Self-Review
 
@@ -94,10 +87,9 @@ Fix inline, then ask the user to review the file.
 
 ## Handoff (terminal step)
 
-Once the spec is approved, hand off to the **harness** pipeline — do NOT invoke an external `writing-plans`/`executing-plans` skill:
+Once the spec is approved, hand off cleanly to implementation — do NOT invoke an external `writing-plans`/`executing-plans` skill:
 
-- Implementation that fits the team workflow (3+ files / cross-cutting / sensitive) → suggest `/team-run "<task>"` (or `/team` to stay in the loop).
-- Small bounded change on this harness / local → implement directly (the harness's own work is low-ceremony; spec may be skipped only when the Scope Discipline rule in CLAUDE.md allows).
+- Implement directly (with TDD + `verify` skill gates) in this session, splitting into worktrees via `parallelization` only when 2+ truly independent file scopes justify it.
 - If the work should pass to another agent or session, use the `handoff` skill.
 
 ## Key Principles

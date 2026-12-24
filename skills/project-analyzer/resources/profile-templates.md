@@ -393,7 +393,7 @@ and `{ "name": "app test", "kind": "test", "cwd": "app", "run": "fvm flutter tes
 
 Relevance: REQUIRED (always read) > HIGH (read if related) > MEDIUM (optional) > SKIPPED (not applicable)
 
-Status tokens: `✅` scanned-from-code · `⏭️` Skipped (not applicable) · `🌱` Seeded (planned + injected from a stack-decision doc, not yet in code — greenfield `/team-new`; upgrades to `✅` on the next `--update`).
+Status tokens: `✅` scanned-from-code · `⏭️` Skipped (not applicable) · `🌱` Seeded (planned + injected from a stack-decision doc, not yet in code — `greenfield-bootstrap`; upgrades to `✅` on the next `--update`).
 
 | File | Relevance | Status | Contents |
 |------|-----------|--------|----------|

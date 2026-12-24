@@ -1,17 +1,17 @@
 ---
 name: e2e-testing
-description: "Playwright E2E testing patterns for focused implementation checks and optional /team-qa regression specs. Covers Page Object Model, test structure, configuration, flaky test strategies, artifact management, and CI/CD integration."
+description: "Playwright E2E testing patterns for focused implementation checks and optional crystallized regression specs. Covers Page Object Model, test structure, configuration, flaky test strategies, artifact management, and CI/CD integration."
 ---
 
 # E2E Testing Patterns
 
 Playwright patterns for stable, fast, maintainable E2E tests.
 
-> This is the **deterministic** layer. Implementation runs use focused E2E/smoke checks; later `/team-qa` verifies deferred outcomes. `agentic-testing` generates a durable spec using these conventions only when `--crystallize` is explicitly requested.
+> This is the **deterministic** layer. Implementation runs use focused E2E/smoke checks; `agentic-testing` verifies outcomes on demand and generates a durable spec using these conventions only when `--crystallize` is explicitly requested.
 
 ## Preconditions — provision the E2E account + test data FIRST
 
-Any E2E run that executes **without a human driving it** (focused implementation checks, `/team-qa`, `/team-run`, or a scheduled run) MUST have its fixtures in place **before the first browser action**. Provisioning mid-run is the failure this gate prevents: a half-seeded run reports failures that are really missing data, and an agent that improvises a login invents credentials.
+Any E2E run that executes **without a human driving it** (focused implementation checks, `agentic-testing`, or a scheduled run) MUST have its fixtures in place **before the first browser action**. Provisioning mid-run is the failure this gate prevents: a half-seeded run reports failures that are really missing data, and an agent that improvises a login invents credentials.
 
 **Order — do not start the run until every step below is settled:**
 

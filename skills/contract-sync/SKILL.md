@@ -16,7 +16,7 @@ Applies when ALL hold:
 - The current task changed the **server-side contract**: a DB schema/migration that flows into a response, a request/response DTO, an enum, a status code shape, or an endpoint signature.
 
 Does NOT apply (skip, state why):
-- No codegen — the client is hand-written. Then the contract is verified by the cross-boundary review in `team-architect-fe`/`team-architect-be` cross-review, not by regeneration.
+- No codegen — the client is hand-written. Then verify the contract directly against the backend DTOs/types at consumption sites rather than regenerating.
 - The change is backend-internal (refactor, logging, a private helper) and provably does not alter any served shape.
 
 ## The Sync Procedure (execute in order — order is load-bearing)
@@ -83,9 +83,9 @@ Confirming a symbol merely *exists* is insufficient — verify the shape end to 
 ## Gate: GREEN (client matches contract) / BLOCKED ([what is still mismatched])
 ```
 
-## Team Workflow Integration
+## Workflow Integration
 
-- **BE→FE handoff (Phase 1 → Phase 3)**: when Architect B's plan changed the contract and the client is generated, run contract-sync **before** FE Designers implement against it. Designers consuming stale types is a guaranteed escalation.
+- **BE→FE handoff**: when a backend change alters the contract and the client is generated, run contract-sync **before** editing frontend callers against it.
 - **Before verification-loop Phase 2**: contract-sync is Phase 0 of verification when the change touched the contract — type-checking before regenerating verifies the wrong types.
 - **On the report "BE changed but FE doesn't match"**: this is the entry point — start at Step 1.
 

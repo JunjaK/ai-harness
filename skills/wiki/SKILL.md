@@ -38,7 +38,7 @@ Sources: `_docs/` — lifecycle docs on completion, plus collection buckets (`in
 
 ## Operation: maintain after a code or document change
 
-This is the automatic **same-change** upkeep of existing knowledge, distinct from supervised source ingest. At implementation merge, required lightweight verification, the completion archive/link transaction, and a later standalone `/team-qa` result, search the wiki for touched symbols, paths, commands, APIs, and moved `_docs/` links. If no existing page makes a claim about the change, record **no wiki update needed** in that boundary's document check; do not create one just to log the run.
+This is the automatic **same-change** upkeep of existing knowledge, distinct from supervised source ingest. At implementation merge, verification, completion archive/link transactions, and standalone `agentic-testing` QA results, search the wiki for touched symbols, paths, commands, APIs, and moved `_docs/` links. If no existing page makes a claim about the change, record **no wiki update needed** in that boundary's document check; do not create one just to log the run.
 
 For each affected page:
 
@@ -47,7 +47,7 @@ For each affected page:
 3. Keep the page's summary and cross-links in `index.md` aligned with the page. Add/remove a catalog row only when the page set changes; revise a row when its description or target changed.
 4. Append a concise `## [<date>] lint | <scope>` entry to `log.md` only when wiki content was checked or repaired. Name the source checked and pages changed; do not append an ingest entry for routine maintenance.
 
-The orchestrator serializes edits to shared wiki pages, `index.md`, and `log.md` after parallel worktrees merge, as it does for `_docs/index.md`. A later `/team-qa` run performs the same freshness check against its archive and observed evidence, updating shared wiki files only when a stable claim or route actually changes. Collection source documents remain read-only for synthesis; only a reference rewrite required by `docs-lifecycle` may change a link inside one.
+Serialize edits to shared wiki pages, `index.md`, and `log.md` after parallel worktrees merge, as for `_docs/index.md`. A later `agentic-testing` QA run performs the same freshness check against its archive and observed evidence, updating shared wiki files only when a stable claim or route actually changes. Collection source documents remain read-only for synthesis; only a reference rewrite required by `docs-lifecycle` may change a link inside one.
 
 ## Operation: query
 

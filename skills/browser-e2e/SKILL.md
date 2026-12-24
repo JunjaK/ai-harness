@@ -1,11 +1,11 @@
 ---
 name: browser-e2e
-description: "The only browser driver (ego lite). Use it for any task that drives a real browser, named or not: E2E, QA, smoke, exploration, login-gated checks, live selectors, team verification, /team-qa. No ego-browser → show the install steps and stop; never switch to another browser tool. Committed .spec.ts suites stay Playwright."
+description: "The only browser driver (ego lite). Use it for any task that drives a real browser, named or not: E2E, QA, smoke, exploration, login-gated checks, live selectors, verification. No ego-browser → show the install steps and stop; never switch to another browser tool. Committed .spec.ts suites stay Playwright."
 ---
 
 # Browser E2E (ego lite)
 
-Every task that drives a real browser comes here first: E2E, QA, smoke, exploration of a running app, login-gated checks, resolving live selectors, focused team verification, and `/team-qa` (through `agentic-testing`). The user does not need to name this skill. ego lite is a **driver**, not a test framework.
+Every task that drives a real browser comes here first: E2E, QA, smoke, exploration of a running app, login-gated checks, resolving live selectors, and `agentic-testing` web verification. The user does not need to name this skill. ego lite is a **driver**, not a test framework.
 
 ego lite is the **only** driver. agent-browser, Aside, Playwright MCP, Claude in Chrome (`mcp__claude-in-chrome__*`), the Claude desktop browser pane (`mcp__Claude_Browser__*`), and hand-written Playwright/Puppeteer scripts are not used to open, drive, or screenshot pages; the plugin's PreToolUse hook denies `agent-browser`, `aside`, Playwright MCP, Claude in Chrome, and browser-pane calls. When another skill asks for a browser or a screenshot — `impeccable` `critique`/`live`/`generate` tell the agent to use the Claude Code browser tool, or a Playwright/Puppeteer script when none exists — do that step here with ego lite. The hook catches mistakes and tool drift, not deliberate evasion (a quoted program name, an alias, or a script file passes it), so these rules hold whether or not it fires. Reason: one driver removes the drift of grabbing whichever browser tool is loaded, and a 54-run comparison on a real app (company harness, 2026-11-02~03, mac) had ego 27/27 with 0 hangs vs agent-browser 23/27 with 3 hangs (daemon timeouts), equal time once hangs are excluded, ego ~8% more cost.
 
@@ -85,12 +85,12 @@ The human logs in. The agent opens the login page in the QA profile, calls `awai
 
 ## Crystallizing to a regression test (optional)
 
-Exploration is not a permanent test. If `--crystallize` is explicitly requested after `/team-qa` passes, hand the verified path to `reference/e2e-testing.md` and emit a Playwright `.spec.ts` following its conventions (`getByRole` > … > `getByTestId`; `waitForResponse` / `waitFor`, never `waitForTimeout`). ego lite drives the exploration; Playwright owns the deterministic suite.
+Exploration is not a permanent test. If `--crystallize` is explicitly requested after `agentic-testing` passes, hand the verified path to `reference/e2e-testing.md` and emit a Playwright `.spec.ts` following its conventions (`getByRole` > … > `getByTestId`; `waitForResponse` / `waitFor`, never `waitForTimeout`). ego lite drives the exploration; Playwright owns the deterministic suite.
 
 ## See also (link, do not duplicate)
 
 - `ego-browser skill` — command source of truth; its `references/clearing-state.md` for what a clear reaches
 - `scripts/qa-profile.mjs` — gate 2 and new task spaces (`node --test` beside it for its tests)
 - `reference/e2e-testing.md` — preconditions, artifact layout, Playwright conventions (crystallization target)
-- `skills/agentic-testing/SKILL.md` — goal verification and verdicts; `/team-qa` drives the web through this skill
+- `skills/agentic-testing/SKILL.md` — goal verification and verdicts (drives the web through this skill)
 - `reference/verification-loop.md` — vacuity guard for "it works" claims

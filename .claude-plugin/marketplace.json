@@ -5,21 +5,21 @@
     "email": "haring157@gmail.com",
     "url": "https://github.com/JunjaK"
   },
-  "description": "Junjak's AI Harness — multi-agent team workflow plugin for Claude Code (greenfield bootstrap, TDD, lightweight verification, separate batched QA, lifecycle-managed 3-bucket docs + LLM wiki, YAGNI minimalism, continuous pattern learning, personal-brain pairing, ultracode orchestration)",
+  "description": "Junjak's AI Harness — lean personal developer harness for Claude Code, Codex, and Antigravity (verify & comment hygiene gates, systematic debugging, contract-sync, ego-browser E2E & agentic QA, resident MCP guardrails gate, deps/worktree CLI, lifecycle-managed 3-bucket docs + LLM wiki, optional personal-brain pairing)",
   "plugins": [
     {
       "name": "junjak-ai-harness",
       "source": "./",
-      "description": "TypeScript-first multi-agent team workflow harness — greenfield bootstrap, TDD, lightweight verification, deferred batched QA, branch guardrails, two-tier model routing, per-session run state, lifecycle-managed docs + LLM wiki, continuous learning, personal-brain pairing, ultracode orchestration",
+      "description": "Lean TypeScript-first personal developer harness — verify & comment hygiene gates, systematic debugging, contract-sync, ego-browser E2E & agentic QA, resident MCP guardrails gate, deps/worktree CLI, lifecycle-managed docs + LLM wiki, and optional personal-brain pairing",
       "version": "1.40.0",
       "category": "workflow",
       "tags": [
-        "team-workflow",
-        "greenfield-bootstrap",
-        "multi-agent",
+        "developer-harness",
+        "verify",
+        "guardrails",
         "tdd",
-        "orchestration",
         "testing",
+        "antigravity",
         "knowledge-base"
       ]
     }

@@ -1,6 +1,6 @@
 ---
 name: docs-lifecycle
-description: "Manage `_docs/` documents (intent, plans, specs, findings): lifecycle vs collection buckets, status↔folder lockstep, reference-safe moves, merge-on-complete. Use when an intent/plan/spec is created, changes stage, or is renamed, when a project declares a collection bucket, when a task finishes, when `_docs/` piles up several files for one task, and at every team-workflow phase transition."
+description: "Manage `_docs/` documents (intent, plans, specs, findings): lifecycle vs collection buckets, status↔folder lockstep, reference-safe moves, merge-on-complete. Use when an intent/plan/spec is created, changes stage, or is renamed, when a project declares a collection bucket, when a task finishes, or when `_docs/` piles up several files for one task."
 ---
 
 # Docs Lifecycle
@@ -63,7 +63,7 @@ The base set ships two. Projects commonly add `meetings/`, `inquiry/` (questions
 
 ### `intent/` — the request record
 
-`_docs/intent/YYYY-MM-DD-<topic>-intent.md` holds what was asked and why, before any spec exists. It is the head of the artifact chain (`intent → spec → plan → impl`) and the one document that survives rejection: most intents never become specs, and a rejected one still records the decision. Written from a `brainstorm` / `/team-brainstorm` result; the paired `spec` and `plan` then live in `active/planning/<date>/` and ride the normal lifecycle, linking back via `related:`. A live intent carries `status: reference` and keeps it while its spec moves; a rejected or superseded intent moves to `intent/deprecated/` with `status: deprecated`.
+`_docs/intent/YYYY-MM-DD-<topic>-intent.md` holds what was asked and why, before any spec exists. It is the head of the artifact chain (`intent → spec → plan → impl`) and the one document that survives rejection: most intents never become specs, and a rejected one still records the decision. Written from a `brainstorm` result; the paired `spec` and `plan` then live in `active/planning/<date>/` and ride the normal lifecycle, linking back via `related:`. A live intent carries `status: reference` and keeps it while its spec moves; a rejected or superseded intent moves to `intent/deprecated/` with `status: deprecated`.
 
 ## Folder lifecycle — two axes
 
@@ -123,7 +123,7 @@ When an intent, spec, plan, handoff, or findings doc explains any of the followi
 | A state change — a status field with 3+ values, or new/changed transitions | `stateDiagram-v2` |
 | An interaction among 2+ components or actors (FE ↔ BE ↔ DB, agent ↔ hook, user ↔ system) | `sequenceDiagram` |
 
-Keep a plain numbered list for a linear sequence of steps. The diagram and the text carry different things: when a diagram holds the logic, the text keeps only what the diagram cannot show — reasons, thresholds, exceptions, evidence. This is separate from `/plan-visualizer`, which renders an interactive HTML page only on request.
+Keep a plain numbered list for a linear sequence of steps. The diagram and the text carry different things: when a diagram holds the logic, the text keeps only what the diagram cannot show — reasons, thresholds, exceptions, evidence.
 
 ## Controlled topic vocabulary (SSOT in index.md)
 
@@ -132,7 +132,7 @@ Keep a plain numbered list for a linear sequence of steps. The diagram and the t
 - A new doc's `topic` MUST reuse an existing vocabulary entry if one fits. Create a new topic ONLY when none fits, and add it to `index.md` in the same commit.
 - A topic folder under `complete/` or `reference/` that is **not** in the vocabulary is an orphan-fragmentation defect (lint invariant I3).
 - Topics are kebab-case, subject-based (`auth`, `agentic-testing`, `doc-storage`), not feature-based — many features can file under one topic.
-- `project-bootstrap` is **reserved** for `/team-new` greenfield bootstrap; feature work MUST NOT reuse it.
+- `project-bootstrap` is **reserved** for `greenfield-bootstrap`; feature work MUST NOT reuse it.
 
 ## Status transitions
 
@@ -189,7 +189,7 @@ DOCS="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/_doc
 
 - Worktree agents **read** plans/specs from `"$DOCS/…"`. An agent in a **manually created** worktree (`git worktree add`) **writes** its own doc **content** files there directly by absolute path — each owning **distinct** files (no-overlap, same rule as code); such writes land in the main tree instantly, so a plan is readable from main with no cd and no merge round-trip.
 - A **Claude-isolated** agent (`isolation: "worktree"`, `--worktree`) cannot: Claude Code refuses its Write/Edit outside its own worktree. It returns doc content in its final report, and the orchestrator writes it to `"$DOCS/…"`.
-- **`index.md` edits and status-moves (`git mv`) are serialized through the team-leader/orchestrator** — `index.md` is the one shared mutable doc. The orchestrator performs every `git mv` + `index.md` edit + commit after worktrees finish; rows sort by `(topic, date, kind)` to shrink merge-conflict surface; `_docs/index.md` is part of the parallelization **merge-order** as a shared mutable file. Auto-`rmdir` only when the folder is empty and unlocked.
+- **`index.md` edits and status-moves (`git mv`) are serialized in the primary tree** — `index.md` is the one shared mutable doc. Perform every `git mv` + `index.md` edit + commit after parallel worktrees finish; rows sort by `(topic, date, kind)` to shrink merge-conflict surface; `_docs/index.md` is part of the parallelization **merge-order** as a shared mutable file. Auto-`rmdir` only when the folder is empty and unlocked.
 
 ## Operations (load on demand)
 

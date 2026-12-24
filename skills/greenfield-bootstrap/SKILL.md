@@ -1,13 +1,13 @@
 ---
 name: greenfield-bootstrap
-description: "Bootstrap a brand-new project from zero — research the stack, scaffold it, and generate the project profile — when there is no code yet. Use when /team-new is invoked, or when the user wants to start a new project from an idea. Ends by handing off to /team-run for the first feature. Distinct from project-analyzer/team-init (which assume an existing codebase)."
+description: "Bootstrap a brand-new project from zero — research the stack, scaffold it, and generate the project profile — when there is no code yet. Use when the user wants to start a new project from an idea. Distinct from project-analyzer / team-init (which assume an existing codebase)."
 ---
 
 # Greenfield Bootstrap
 
-The entry point the rest of the harness assumes away: taking an **empty repo + an idea** to **researched → scaffolded → profiled**, ready for `/team-run`. `/team-init` and `team-workflow` both assume code already exists; this skill is what runs before them.
+The entry point the rest of the harness assumes away: taking an **empty repo + an idea** to **researched → scaffolded → profiled**, ready for the first feature. `/team-init` assumes code already exists; this skill is what runs before it.
 
-**Deliverable boundary**: scaffolding + `.claude/project-profile/`. The first feature is NOT built here — it is handed off to `/team-run`.
+**Deliverable boundary**: scaffolding + `.claude/project-profile/`. The first feature is NOT built here — it starts after bootstrap completes.
 
 ## Pre-Flight: greenfield guard
 
@@ -17,7 +17,7 @@ Run ONLY in an empty/near-empty repo. **Refuse** (and point at `/team-init`) if 
 
 ## G0 — Intake → intent + a fully-scoped research question
 
-Spawn `team-leader` interactively. Gather: target users · platform (`web` / `mobile` / `CLI` / `API` / `backend-only`) · must-have first features · hard constraints (deploy target, existing infra, team prefs) · explicit non-goals.
+Gather directly with the user: target users · platform (`web` / `mobile` / `CLI` / `API` / `backend-only`) · must-have first features · hard constraints (deploy target, existing infra, preferences) · explicit non-goals.
 
 Two outputs:
 1. **Intent** → `_docs/intent/<today>-project-bootstrap-intent.md` (topic `project-bootstrap`, kind `intent`). It is a **collection** doc: it stays there for good — never moved into `active/`, never merged at G4. Register it in `index.md` §① + §④.
@@ -32,7 +32,7 @@ Two outputs:
 
 ## G2 — Architecture & stack decision
 
-Spawn `team-architect-fe` + `team-architect-be` in parallel (consume intent + research). They propose: concrete stack (exact versions from research), project structure, state management, API layer, testing/tooling, deploy target. Cross-review: give each architect the counterpart proposal and collect objections only, in parallel (add `team-architect-infra` if auth/payments/deploy flagged). Leader consolidates →
+Using the intent and research report, propose the concrete stack (verified versions via `deps` skill / official docs), project structure, state management, API layer, testing/tooling, and deploy target; run a brief adversarial risk check (`reference/plan-review.md`) and record:
 
 **stack-decision doc** `_docs/active/planning/<today>/<today>-project-bootstrap-stack-decision.md` (kind `stack-decision`) — MUST contain:
 - chosen framework + package manager (bun default)
@@ -61,7 +61,7 @@ Present: research summary + recommended stack + structure + **the exact scaffold
 
 Invoke `project-analyzer` in **Seeded Mode** (see its `## Seeded Mode` section), passing the stack-decision doc:
 - **SCAN-fill** from the real scaffold: stack.md + verify.json (baselines 0), structure.md, code-style.md (formatter-config fallback if <5 files), testing.md (frameworks + agentic adapter), ui-components.md (if a UI lib was scaffolded), index.md.
-- **INJECT-fill** the forward-looking docs scan can't infer — **api-layer.md** and **state-management.md** — from the stack-decision doc, marked **`🌱 Seeded`** with a provenance line. (Without this they'd be wrongly `⏭️ Skipped` and the first `/team-run` would lose its API/state guidance.)
+- **INJECT-fill** the forward-looking docs scan can't infer — **api-layer.md** and **state-management.md** — from the stack-decision doc, marked **`🌱 Seeded`** with a provenance line. (Without this they'd be wrongly `⏭️ Skipped` before the first feature.)
 
 ## Handoff
 
@@ -71,14 +71,14 @@ Merge research + stack-decision via the docs-lifecycle **merge rule** → `_docs
 ✅ PROJECT BOOTSTRAPPED
 Stack: <framework + language + package manager>
 Profile: .claude/project-profile/ (9 docs; api-layer + state-management 🌱 Seeded)
-Next: /team-run <first feature>   — suggested first features: <from the intent's must-haves>
+Next: start building the first feature — suggested first features: <from the intent's must-haves>
 ```
 
-## Escalation
-Per `skills/team-workflow/resources/escalation.md`: per-phase retries ≤ 3; G3 edit loops ≤ 3 then ABORT; report every escalation to the user.
+## Limits
+Per-step retries ≤ 3; G3 edit loops ≤ 3 then stop and report to the user.
 
 ## Related
 - `resources/scaffold-recipes.md` — per-stack non-interactive scaffold commands + harness layer + no-CLI fallback
 - `project-analyzer` (Seeded Mode) — G5 profile generation
 - `docs-lifecycle` — bootstrap docs live under the reserved `project-bootstrap` topic; merge-on-complete
-- `handoff` — final handoff; `/team-run` — builds the first feature
+- `handoff` — hand off to another session if needed

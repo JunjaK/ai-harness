@@ -1,6 +1,6 @@
 ---
 name: verification-loop
-description: "Full verification reference with checkpoint support and reliability gates. Team Phase 4 uses only its bounded one-pass subset; deeper QA runs through /team-qa."
+description: "Full verification reference with checkpoint support and reliability gates; agentic-testing handles deeper on-demand QA."
 ---
 
 # Verification Loop
@@ -9,7 +9,7 @@ Systematic quality assurance in 6 sequential phases (plus an opt-in human compre
 
 **Commands:** the authoritative gates (build, type-check, lint, unit/integration tests) and their baselines live in project-profile `verify.json`; the `verify` skill's `scripts/verify.mjs` runs them and judges each step 됨 / 미검증 / 안 됨, and `scripts/plant.mjs` proves a new check catches a planted violation. The phases below are the rules those scripts implement.
 
-In the team workflow, this is a reference for authoritative commands and baseline comparison. `agents/team-tester.md` defines the bounded Phase 4 pass: affected unit/integration tests, at most one already existing smoke E2E per affected flow, and relevant build/type/lint gates. The full deterministic loop runs only when explicitly requested; `/team-qa` separately verifies deferred scenarios. Neither is an automatic team phase.
+Use `verify.mjs` for authoritative build, type-check, lint, and affected unit/integration tests; run `agentic-testing` separately on demand for deeper browser/API scenario verification.
 
 **Package manager**: Commands below use Bun (default). If project has `pnpm-lock.yaml`, translate `bun run` → `pnpm run`, `bunx` → `pnpm exec`. If `package-lock.json`, translate to `npm run` / `npx`.
 
@@ -55,7 +55,7 @@ Run the project's authoritative linter (from project-profile; `bunx eslint .` / 
 **Common failures**: Unused imports, formatting issues, rule violations
 
 ### Phase 4: Tests
-The commands below are examples for broader standalone deterministic verification. Team Phase 4 follows `agents/team-tester.md`: selected affected unit/integration tests and at most one ready, existing smoke E2E per affected flow. It does not run broad coverage instrumentation unless the project already requires that gate or the user explicitly requests it.
+Select affected unit/integration tests and at most one ready, existing smoke E2E per affected flow by default. Run broad coverage instrumentation only when the project already requires that gate or the user explicitly requests it.
 
 **Default: scoped to this task's changes, not the full suite.** On a large repo, an unscoped run on every verification pass is the dominant CPU/time cost. Vitest and Playwright both detect affected tests via git + the import graph natively — use that instead of a custom scope calculation. Run the full suite only when the user explicitly asks for it in the current request (e.g. "run the full suite", "전체 테스트 돌려줘", "total test").
 
@@ -76,9 +76,7 @@ npx playwright test 2>&1
 **Common failures**: Broken assertions, missing mocks, flaky tests
 **Caveat**: both flags are heuristics over the import graph (static imports only; `--changed` needs `forceRerunTriggers` for config-driven reruns, `--only-changed` won't see dynamically-loaded fixtures). Not a substitute for an occasional full run — that's what the explicit-request escape hatch is for, not an automatic periodic one.
 
-**After parallel implementation merges**: verify the merged tree, not only each Designer's isolated worktree. In team Phase 4, run the relevant gates once after the last merge. Review shared contracts across Designer boundaries (imports, generated clients, API shapes, migrations, route wiring); select a focused integration check where the changed-test heuristic misses a dependency. A green worktree report does not replace this merged-tree gate.
-
-For team Phase 4, classify the one-pass result using `skills/team-workflow/resources/escalation.md`'s verification outcomes. A failed or blocked required check ends that run with evidence; it does not trigger a QA retry or return to implementation. Record omitted optional smoke checks and the pending `/team-qa` case; do not silently turn a required check into an optional one.
+**After parallel implementation merges**: verify the merged tree, not only each isolated worktree. Run the relevant gates once after the last merge. Review shared contracts across worktree boundaries (imports, generated clients, API shapes, migrations, route wiring); select a focused integration check where the changed-test heuristic misses a dependency. A green worktree report does not replace this merged-tree gate.
 
 ### Phase 5: Security Scan
 Check changed files for:
@@ -206,8 +204,7 @@ A test that passes on retry but not on first run is **flaky**: record the first 
 
 - After completing a feature or significant code change
 - Before creating a PR
-- As the command and baseline reference for the bounded team Phase 4 pass
-- During a separately requested `/team-qa` run
+- During an on-demand `agentic-testing` QA run
 - In a later, explicitly requested verification run after resolving an issue
 - When comparing quality between checkpoints
 - Before merging a large / long-horizon change you couldn't fully explain from the diff — run Phase 7 (comprehension quiz)

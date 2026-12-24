@@ -1,10 +1,10 @@
 ---
-description: "Debug — solo systematic debug of a bug / test failure / unexpected behavior under the Iron Law (root cause before any fix); layers the TS/LSP debug skill for TypeScript targets, escalates to /team when it turns Fundamental. The non-team-workflow debugging entry point."
+description: "Debug — systematic solo debug of a bug / test failure / unexpected behavior under the Iron Law (root cause before any fix); layers the TS/LSP debug skill for TypeScript targets and flags architectural redesigns when fixes keep failing."
 ---
 
 # Debug
 
-The **solo, direct** entry point for debugging — a deterministic way to force the systematic methodology on a specific bug instead of relying on description auto-trigger (the known undertriggering failure). This is the general-case counterpart to the team pipeline's Phase 3-4 debugging: no planning ceremony, no architects, just root-cause-first investigation. When the bug outgrows solo scope, it hands off **up** to `/team` rather than grinding.
+The **direct** entry point for debugging — a deterministic way to force the systematic methodology on a specific bug instead of relying on description auto-trigger (the known undertriggering failure). No planning ceremony, just root-cause-first investigation. When the bug turns out to be an architectural issue rather than a bounded defect, STOP and design a proper fix with `brainstorm` rather than grinding.
 
 ## Usage
 
@@ -44,13 +44,13 @@ Follow the method below under the **Iron Law — no fix until the root cause is 
 
 Effort: start `xhigh`; escalate `/effort max` only after `xhigh` fails twice on the **same** bug.
 
-## Boundary — solo `/debug` vs `/team`
+## Boundary — `/debug` vs architectural redesign
 
-`/debug` owns the direct, single-thread bug hunt. It MUST STOP and escalate when the issue is **Fundamental**, not solo:
+`/debug` owns the direct, single-thread bug hunt. STOP and pause for a design pass (`brainstorm`) when the issue is **Fundamental**:
 
-- **3+ fixes failed**, or each fix reveals a new problem elsewhere → architectural, not a failed hypothesis → `/team`.
-- **Root cause spans 3+ modules**, or needs an **API / backend contract change** not already planned → `/team` (or `contract-sync` if it's a generated-client drift).
-- **Cross-cutting** (API + UI + state together) → `/team`.
+- **3+ fixes failed**, or each fix reveals a new problem elsewhere → architectural, not a failed hypothesis → stop and redesign.
+- **Root cause spans 3+ modules**, or needs an **API / backend contract change** not already planned → stop and align design first (or run `contract-sync` if it's a generated-client drift).
+- **Cross-cutting** (API + UI + state together) → align design and scope before editing.
 - **prd/stg data or destructive DB op** implicated → STOP; assistant writes SQL + local dry-run + verify queries only, **human executes** (never autonomous on production data).
 
 A trivial one-line mechanical bug (typo, obvious off-by-one) doesn't need `/debug` — just fix it. Reach for `/debug` the moment you'd otherwise start guessing.
@@ -64,13 +64,13 @@ Report with the three-way honesty distinction — **fixed / fixed-but-unverified
 Root cause: <one-line, file:line>  |  UNVERIFIED — <why not pinned>
 Fix:        <what changed, file:line>  |  none (escalated)
 Verified:   <test/build green · DB-persistence evidence>  |  NOT VERIFIED (smoke 미실시)
-Status:     fixed · fixed-unverified · escalated→/team · not-reproduced
+Status:     fixed · fixed-unverified · escalated→redesign · not-reproduced
 ```
 
 ## Related
 
 - `debug` skill (harness) — the TS/LSP-accelerated layer loaded for TypeScript targets
 - `reference/verification-loop.md` — confirm the fix before claiming success (no self-report trust)
-- `/team` · `/team-run` — escalation target when the bug is a Fundamental Issue (cross-cutting / 3+ modules / BE change)
+- `brainstorm` skill — design pass when the bug turns out to be an architectural issue (cross-cutting / 3+ modules / contract change)
 
 ARGUMENTS: $ARGUMENTS

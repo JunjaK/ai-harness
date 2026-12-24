@@ -19,6 +19,8 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileS
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { checkChangedComments } from '../../../scripts/lib/check-comments.mjs';
+
 /** @typedef {'됨' | '미검증' | '안 됨'} State */
 /** @typedef {{ name: string, kind: 'exit' | 'errors' | 'test', run: string, cwd?: string, baseline: number, failBaseline: number, changed?: string, timeoutMinutes: number }} StepSpec */
 /** @typedef {{ name: string, state: State, command: string, summary: string, tail?: string[] }} Step */
@@ -288,12 +290,14 @@ function stepCwd(root, spec) {
 
 /**
  * Run the selected steps and build the evidence block.
- * @param {{ root: string, steps: StepSpec[], only?: string[], changedBase?: string, run?: Runner, head?: string }} o
+ * @param {{ root: string, steps: StepSpec[], only?: string[], changedBase?: string, run?: Runner, head?: string, checkComments?: boolean, commentsChecker?: typeof checkChangedComments }} o
  * @returns {{ ok: true, result: State, steps: Step[], block: string } | { ok: false, error: string }}
  */
-export function runVerify({ root, steps, only, changedBase, run = runShell, head = '' }) {
-  const unknown = (only ?? []).filter((n) => !steps.some((s) => s.name === n));
-  if (unknown.length > 0) return { ok: false, error: `--only: no step named ${unknown.join(', ')} (have: ${steps.map((s) => s.name).join(', ')})` };
+export function runVerify({ root, steps, only, changedBase, run = runShell, head = '', checkComments = false, commentsChecker = checkChangedComments }) {
+  const validNames = new Set(steps.map((s) => s.name));
+  if (checkComments && changedBase !== undefined) validNames.add('comments');
+  const unknown = (only ?? []).filter((n) => !validNames.has(n));
+  if (unknown.length > 0) return { ok: false, error: `--only: no step named ${unknown.join(', ')} (have: ${[...validNames].join(', ')})` };
   const selected = only && only.length > 0 ? steps.filter((s) => only.includes(s.name)) : steps;
   /** @type {Step[]} */
   const results = [];
@@ -333,6 +337,17 @@ export function runVerify({ root, steps, only, changedBase, run = runShell, head
     if (step.state === '됨') passedByKey.set(`${cwd}\0${command}`, { ...step });
     if (changedBase !== undefined && spec.kind === 'test') step.summary += scoped ? ` · changed vs ${changedBase}` : ' · full run (no "changed" command)';
     results.push(step);
+  }
+  if (checkComments && changedBase !== undefined && (!only || only.length === 0 || only.includes('comments'))) {
+    const c = commentsChecker(root, { base: changedBase });
+    const command = `comments:check --base ${changedBase}`;
+    if (c.errors.length > 0) {
+      results.push({ name: 'comments', state: '안 됨', command, summary: `${c.errors.length} comment violation(s) in ${c.checked} changed file(s)`, tail: c.errors.slice(0, 12) });
+    } else if (c.skipped.length > 0 && c.checked === 0) {
+      results.push({ name: 'comments', state: '미검증', command, summary: c.skipped.join('; ') });
+    } else {
+      results.push({ name: 'comments', state: '됨', command, summary: `${c.checked} changed file(s) clean` });
+    }
   }
   const states = results.map((s) => s.state);
   /** @type {State} */
@@ -409,7 +424,8 @@ function main(argv) {
   const branch = git(['rev-parse', '--abbrev-ref', 'HEAD'], root);
   const sha = git(['rev-parse', '--short', 'HEAD'], root) ?? '';
   const head = [sha, branch && branch !== 'HEAD' ? branch : ''].filter(Boolean).join(' · ');
-  const out = runVerify({ root, steps: config.steps, only, changedBase, head });
+  const checkComments = changedBase !== undefined && !argv.includes('--no-comments');
+  const out = runVerify({ root, steps: config.steps, only, changedBase, head, checkComments });
   if (!out.ok) {
     console.error(`✘ ${out.error}`);
     return 2;

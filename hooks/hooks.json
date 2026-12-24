@@ -2,17 +2,23 @@
   "hooks": {
     "SessionStart": [
       {
-        "matcher": "startup|resume|fork",
+        "matcher": "startup|resume|clear|fork",
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/session-start.sh\""
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/session-start.mjs\"",
+            "timeout": 15
           }
         ]
       },
       {
         "matcher": "compact",
         "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/session-start.mjs\"",
+            "timeout": 15
+          },
           {
             "type": "command",
             "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/session-compact.sh\""
@@ -26,7 +32,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/session-stop.sh\""
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/stop.mjs\"",
+            "timeout": 15
           },
           {
             "type": "command",
@@ -75,8 +82,14 @@
         "matcher": "Bash",
         "hooks": [
           {
-            "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/guardrails.sh\"",
+            "type": "mcp_tool",
+            "server": "plugin:junjak-ai-harness:gate",
+            "tool": "pre_bash",
+            "input": {
+              "command": "${tool_input.command}",
+              "cwd": "${cwd}",
+              "permission_mode": "${permission_mode}"
+            },
             "timeout": 15,
             "onFailure": "block"
           },
@@ -101,6 +114,21 @@
       }
     ],
     "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "mcp_tool",
+            "server": "plugin:junjak-ai-harness:gate",
+            "tool": "narration_language",
+            "input": {
+              "transcript_path": "${transcript_path}",
+              "tool_use_id": "${tool_use_id}",
+              "cwd": "${cwd}"
+            },
+            "timeout": 10
+          }
+        ]
+      },
       {
         "matcher": "Edit|Write",
         "hooks": [

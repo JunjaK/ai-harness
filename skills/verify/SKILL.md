@@ -1,6 +1,6 @@
 ---
 name: verify
-description: "Run the project's authoritative gates from project-profile verify.json and produce a 됨 / 미검증 / 안 됨 evidence block — before reporting any change done or fixed, in team Phase 4, and after a /debug fix. Also plants a violation to prove a new check catches it."
+description: "Run the project's authoritative gates from project-profile verify.json and produce a 됨 / 미검증 / 안 됨 evidence block — before reporting any change done or fixed, and after a /debug fix. Also checks diff comments and plants a violation to prove a new check catches it."
 argument-hint: "[--changed <base-ref>] [--only <step,…>]"
 ---
 
@@ -14,7 +14,7 @@ Turns `reference/verification-loop.md`'s gate rules into commands, so "it passes
 ## When to use
 
 - Before reporting any implementation, fix, or refactor as done — the final message cites the block.
-- Team Phase 4: the `team-tester` runs it on the merged HEAD with `--changed <base-ref>`.
+- On the merged tree after parallel worktrees finish, with `--changed <base-ref>`.
 - `/debug` step 5, after the failing test turns green.
 - After adding a check, gate, or test that is meant to catch something: `plant.mjs`.
 
