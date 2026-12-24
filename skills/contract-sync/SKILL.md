@@ -28,9 +28,10 @@ From `.claude/project-profile/api-layer.md` collect: the **regen command**, the 
 The generator reads a spec; if the spec is stale, you regenerate stale types. So first ensure the spec reflects the change:
 - If the change includes a **DB migration**, apply it (locally) first — response shapes often derive from the schema.
 - If the spec is served by a **running backend**, rebuild/restart it so the served spec is current. A hot-reload server may serve a half-applied spec mid-edit — restart it, don't trust the watcher.
+- **Verify the running backend belongs to this branch/HEAD & port BEFORE regenerating**: confirm (1) the listening **port** matches what the regen command reads, (2) the process's **working directory** is this backend checkout/worktree, (3) `git -C <backend> rev-parse HEAD` matches the expected commit, and (4) the process **start time** is newer than the latest build/migration. Regenerating against a backend left running from another branch or worktree silently generates types for the wrong contract.
 - If the spec is a **committed file**, regenerate/export that file from the backend before the client step.
 
-> Why first: regenerating against a stale spec produces a client that type-checks green yet is wrong — the most expensive failure mode, because nothing flags it.
+> Why first: regenerating against a stale or wrong-branch spec produces a client that type-checks green yet is wrong — the most expensive failure mode, because nothing flags it.
 
 ### Step 2 — Regenerate the client
 Run the regen command from the profile (translate package manager to the project's: Bun → pnpm/npm per lockfile). Do not hand-edit generated files to "match" the backend — the backend is the single source of truth; the generator is how the client learns it.
@@ -60,6 +61,7 @@ Confirming a symbol merely *exists* is insufficient — verify the shape end to 
 ```markdown
 # Contract Sync Report
 **Spec source**: [endpoint or file]   **Regen command**: [command]
+**BE server verified**: [port · git HEAD · process cwd/start time — or N/A if file spec]
 **Spec made current via**: [migration applied / server restarted / spec re-exported / N/A]
 
 ## Real changes (after churn isolation)

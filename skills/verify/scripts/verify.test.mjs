@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { countErrors, countTests, judge, parseConfig, runVerify } from './verify.mjs';
+import { countErrors, countTests, detectMutedFailure, judge, MAX_BUFFER, parseConfig, runVerify } from './verify.mjs';
 
 const CLI = join(dirname(fileURLToPath(import.meta.url)), 'verify.mjs');
 const ok = (/** @type {number | null} */ status, output = '') => ({ status, output, timedOut: false });
@@ -61,7 +61,43 @@ describe('countTests', () => {
     assert.deepEqual(countTests('============ no tests ran in 0.01s ============'), { total: 0, failed: 0 });
     assert.deepEqual(countTests('test result: ok. 4 passed; 0 failed; 0 ignored\ntest result: FAILED. 2 passed; 1 failed;'), { total: 7, failed: 1 });
     assert.deepEqual(countTests('12 tests completed, 2 failed'), { total: 12, failed: 2 });
+    assert.deepEqual(countTests('No test files found, exiting with code 1'), { total: 0, failed: 0 });
+    assert.deepEqual(countTests('No affected test files found'), { total: 0, failed: 0 });
+    assert.deepEqual(countTests('No tests found related to files changed since last commit.'), { total: 0, failed: 0 });
+    assert.deepEqual(countTests('No affected tests'), { total: 0, failed: 0 });
+    assert.deepEqual(countTests('  No projects matched the filters in "/repo"  '), { total: 0, failed: 0 });
+    assert.deepEqual(countTests('# tests 4\n# pass 3\n# fail 1'), { total: 4, failed: 1 });
     assert.equal(countTests('ok  \texample.com/pkg\t0.01s'), null);
+  });
+});
+
+describe('detectMutedFailure and MAX_BUFFER', () => {
+  it('uses a 64MB maxBuffer to prevent large output truncation', () => {
+    assert.equal(MAX_BUFFER, 64 * 1024 * 1024);
+  });
+
+  it('flags shell exit swallowing, --exit-zero, and inline ignoreFailures=true', () => {
+    const root = realpathSync(tmpdir());
+    assert.match(detectMutedFailure('eslint . || true', root) ?? '', /\|\| true/);
+    assert.match(detectMutedFailure('eslint . || :', root) ?? '', /\|\| :/);
+    assert.match(detectMutedFailure('vitest run || exit 0', root) ?? '', /\|\| exit 0/);
+    assert.match(detectMutedFailure('eslint . ; true', root) ?? '', /; true/);
+    assert.match(detectMutedFailure('eslint . --exit-zero', root) ?? '', /--exit-zero/);
+    assert.match(detectMutedFailure('./gradlew ktlintCheck -DignoreFailures=true', root) ?? '', /ignoreFailures=true/);
+    assert.equal(detectMutedFailure('eslint . --rule "foo: error"', root), null);
+    assert.equal(detectMutedFailure('node -e "console.log(\'|| true\')"', root), null);
+  });
+
+  it('flags Gradle ktlint/detekt/test ignoreFailures = true in build.gradle.kts', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'harness-verify-gradle-'));
+    try {
+      mkdirSync(join(dir, 'backend'), { recursive: true });
+      writeFileSync(join(dir, 'backend', 'build.gradle.kts'), 'ktlint {\n  ignoreFailures.set(true)\n}\ndetekt {\n  // ignoreFailures = true\n  ignoreFailures = false\n}\n');
+      assert.match(detectMutedFailure('./backend/gradlew -p backend ktlintCheck', dir) ?? '', /ktlint ignoreFailures = true/);
+      assert.equal(detectMutedFailure('./backend/gradlew -p backend detekt', dir), null);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 
@@ -132,6 +168,63 @@ describe('runVerify', () => {
     } finally {
       rmSync(repo, { recursive: true, force: true });
     }
+  });
+
+  it('falls back to full command when --changed runs 0 affected tests, and reuses an already-passing full run', () => {
+    const calls = /** @type {string[]} */ ([]);
+    const r = runVerify({
+      root,
+      changedBase: 'main',
+      steps: [
+        spec({ name: 'unit', run: 'vitest run', changed: 'vitest run --changed {base}' }),
+        spec({ name: 'unit-dup', run: 'vitest run', changed: 'vitest run --changed {base} --project b' }),
+      ],
+      run: (command) => {
+        calls.push(command);
+        if (command.includes('--changed')) return ok(1, 'No test files found, exiting with code 1');
+        return ok(0, '      Tests  14 passed (14)');
+      },
+    });
+    assert.equal(r.ok, true);
+    if (!r.ok) return;
+    assert.equal(r.result, '됨');
+    assert.deepEqual(calls, ['vitest run --changed main', 'vitest run', 'vitest run --changed main --project b']);
+    assert.match(r.steps[0].summary, /14 tests, 0 failed · 0 affected vs main → fallback to full/);
+    assert.match(r.steps[1].summary, /reused passing full run/);
+  });
+
+  it('fails as 안 됨 when --changed fallback to full also runs 0 tests', () => {
+    const r = runVerify({
+      root,
+      changedBase: 'main',
+      steps: [spec({ name: 'unit', run: 'jest', changed: 'jest --changedSince {base}' })],
+      run: () => ok(0, 'No tests found related to files changed'),
+    });
+    assert.equal(r.ok, true);
+    if (!r.ok) return;
+    assert.equal(r.result, '안 됨');
+    assert.match(r.steps[0].summary, /0 tests ran.*fallback to full/);
+  });
+
+  it('fails as 안 됨 when a step command swallows failures (|| true / --exit-zero)', () => {
+    let executed = 0;
+    const r = runVerify({
+      root,
+      steps: [
+        spec({ name: 'lint', kind: 'exit', run: 'eslint . || true' }),
+        spec({ name: 'lint2', kind: 'errors', run: 'eslint . --exit-zero' }),
+      ],
+      run: () => {
+        executed += 1;
+        return ok(0);
+      },
+    });
+    assert.equal(r.ok, true);
+    if (!r.ok) return;
+    assert.equal(executed, 0);
+    assert.equal(r.result, '안 됨');
+    assert.match(r.steps[0].summary, /false pass blocked/);
+    assert.match(r.steps[1].summary, /--exit-zero/);
   });
 });
 

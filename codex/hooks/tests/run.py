@@ -9,7 +9,8 @@ import unittest
 
 
 HOOK = Path(__file__).resolve().parents[1] / "guardrails.py"
-PRESET = Path(__file__).resolve().parents[1] / "presets/default.json"
+PRESETS = Path(__file__).resolve().parents[1] / "presets"
+PRESET = PRESETS / "strict.json"
 
 
 class GuardrailsTest(unittest.TestCase):
@@ -54,12 +55,31 @@ class GuardrailsTest(unittest.TestCase):
         self.policy["forbiddenCommands"] = ["pnpm test"]
         self.save()
         for command in ("pnpm test", "echo safe && pnpm test --runInBand",
-                        "bash -c 'pnpm test'", "bash -lc 'pnpm test'", "echo $(pnpm test)",
-                        "echo safe | xargs pnpm test"):
+                        "bash -c 'pnpm test'", "bash -lc 'pnpm test'",
+                        "/bin/bash -c 'pnpm test'", "eval 'pnpm test'",
+                        'eval "pnpm test"', "bash -c \"eval 'pnpm test'\"",
+                        "echo $(pnpm test)", "echo safe | xargs pnpm test"):
             with self.subTest(command=command):
                 decision, reason = self.decision(command)
                 self.assertEqual(decision, "deny")
                 self.assertIn("forbidden command", reason)
+
+    def test_new_presets_and_wrapped_bypasses(self) -> None:
+        self.policy = json.loads((PRESETS / "solo-direct.json").read_text())
+        self.save()
+        self.assertEqual(self.decision("git commit -m x")[0], "allow")
+        self.assertEqual(self.decision("git push origin main")[0], "allow")
+        self.assertEqual(self.decision("git push --force origin main")[0], "deny")
+        self.assertEqual(self.decision("bash -c 'git push --force origin main'")[0], "deny")
+        self.assertEqual(self.decision("eval 'git branch -D main'")[0], "deny")
+        self.assertEqual(self.decision("git reset --hard")[0], "deny")  # ask escalates to deny in Codex
+
+        self.policy = json.loads((PRESETS / "solo-pr.json").read_text())
+        self.save()
+        self.assertEqual(self.decision("git commit -m x")[0], "deny")  # ask escalates to deny in Codex
+        self.assertEqual(self.decision("git push --force origin main")[0], "deny")
+        subprocess.run(["git", "-C", str(self.project), "switch", "-q", "-c", "feat"], check=True)
+        self.assertEqual(self.decision("git commit -m x")[0], "allow")
 
     def test_forbidden_wrappers_backticks_and_variable_program(self) -> None:
         self.policy["forbiddenCommands"] = ["pnpm test"]

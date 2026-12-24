@@ -1,0 +1,81 @@
+{
+  "version": 1,
+  "repos": {
+    ".": {
+      "branches": [
+        {
+          "pattern": "main",
+          "commit": "deny",
+          "push": "deny",
+          "merge": "deny",
+          "forcePush": "deny",
+          "delete": "deny"
+        },
+        {
+          "pattern": "master",
+          "commit": "deny",
+          "push": "deny",
+          "merge": "deny",
+          "forcePush": "deny",
+          "delete": "deny"
+        },
+        {
+          "pattern": "prod",
+          "commit": "deny",
+          "push": "deny",
+          "merge": "deny",
+          "forcePush": "deny",
+          "delete": "deny"
+        },
+        {
+          "pattern": "prd",
+          "commit": "deny",
+          "push": "deny",
+          "merge": "deny",
+          "forcePush": "deny",
+          "delete": "deny"
+        },
+        {
+          "pattern": "production",
+          "commit": "deny",
+          "push": "deny",
+          "merge": "deny",
+          "forcePush": "deny",
+          "delete": "deny"
+        },
+        {
+          "pattern": "stage",
+          "commit": "ask",
+          "push": "ask",
+          "merge": "ask",
+          "forcePush": "deny",
+          "delete": "ask"
+        },
+        {
+          "pattern": "staging",
+          "commit": "ask",
+          "push": "ask",
+          "merge": "ask",
+          "forcePush": "deny",
+          "delete": "ask"
+        },
+        {
+          "pattern": "dev",
+          "commit": "ask",
+          "push": "ask",
+          "merge": "ask",
+          "forcePush": "deny",
+          "delete": "ask"
+        },
+        {
+          "pattern": "develop",
+          "commit": "ask",
+          "push": "ask",
+          "merge": "ask",
+          "forcePush": "deny",
+          "delete": "ask"
+        }
+      ]
+    }
+  }
+}

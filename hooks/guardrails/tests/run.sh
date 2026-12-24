@@ -35,6 +35,7 @@ cat >"$BIN/gh" <<'EOF'
 #!/bin/bash
 case "${GH_FAKE:-main}" in
   main) echo main ;;
+  prod) echo prod ;;
   fail) exit 1 ;;
   slow) sleep 6; echo main ;;
 esac
@@ -42,9 +43,9 @@ EOF
 chmod +x "$BIN/gh"
 for t in cat grep git; do ln -s "$(command -v "$t")" "$NOJQ/$t"; done
 
-use_default() {
+use_strict() {
   jq '.repos.be = {branches: [{pattern: "main", merge: "deny"}, {pattern: "stage", commit: "ask", push: "ask"}]}' \
-    "$PRESETS/default.json" >"$CFG"
+    "$PRESETS/strict.json" >"$CFG"
 }
 on() { G -C "$PROJ" checkout -q "$1"; }
 
@@ -77,7 +78,7 @@ check() {
   fi
 }
 
-use_default
+use_strict
 on main;    hook "$PROJ" default 'git commit -m x';                        check "c01 commit on main" deny 'branch "main"'
 on feature; hook "$PROJ" default 'git commit -m x';                        check "c02 commit on a feature branch" none
             hook "$PROJ" default 'cd be && git commit -m x';               check "c03 cd be && commit on be:stage" ask 'repo "be"'
@@ -116,7 +117,7 @@ G -C "$PROJ/be" checkout -q --detach
 G -C "$PROJ/be" checkout -q stage
 printf '%s' '{"version":1,"repos":{".":{"branches":[{"pattern":"*","commit":"allow"},{"pattern":"main","commit":"deny"}]}}}' >"$CFG"
 on main;    hook "$PROJ" default 'git commit -m x';                        check "c20 overlapping patterns take the strictest" deny 'pattern "main"'
-use_default
+use_strict
             hook "$PROJ" default 'git merge --abort';                      check "c21 merge --abort" none
             hook "$PROJ" default 'git status && git log --oneline -3';     check "c22 read-only chain" none
             hook "$PROJ" default 'GIT_AUTHOR_NAME=x git commit -m y';      check "c23 env assignment prefix" deny
@@ -134,9 +135,51 @@ on feature; hook "$PROJ" default 'git commit -m "fix && git push origin main"'; 
             hook "$PROJ" default 'git commit -m "(fix) a"';                check "c28 parentheses inside quotes" none
 cp "$PRESETS/light.json" "$CFG"
 on main;    hook "$PROJ" default 'git commit -m x';                        check "c29 light preset asks" ask
+
+# New presets: solo-pr (default recommended) and solo-direct
+cp "$PRESETS/solo-pr.json" "$CFG"
+on main;    GH_FAKE=main hook "$PROJ" default 'gh pr merge 12';            check "p01 solo-pr allows gh pr merge to main" none
+            hook "$PROJ" default 'git commit -m x';                        check "p02 solo-pr asks on direct commit to main" ask 'branch "main"'
+            hook "$PROJ" default 'git push origin main';                   check "p03 solo-pr asks on direct push to main" ask 'branch "main"'
+            hook "$PROJ" default 'git push --force origin main';           check "p04 solo-pr denies force-push to main" deny 'forcePush=deny'
+            hook "$PROJ" default 'git push --force-with-lease origin main'; check "p05 solo-pr denies force-with-lease to main" deny 'forcePush=deny'
+            hook "$PROJ" default 'git push origin --delete main';          check "p06 solo-pr denies remote delete of main" deny 'delete=deny'
+            hook "$PROJ" default 'git push origin :main';                  check "p07 solo-pr denies colon delete of main" deny 'delete=deny'
+            hook "$PROJ" default 'git branch -D main';                     check "p08 solo-pr denies local branch -D main" deny 'delete_local=deny'
+on feature; hook "$PROJ" default 'git push origin prod';                   check "p09 solo-pr denies push to prod" deny 'branch "prod"'
+            GH_FAKE=prod hook "$PROJ" default 'gh pr merge 12';            check "p10 solo-pr asks on gh pr merge to prod" ask 'branch "prod"'
+            hook "$PROJ" default 'git push --force origin feature';        check "p11 solo-pr asks on force-push to feature" ask 'forcePush=ask'
+            hook "$PROJ" default 'git reset --hard HEAD~1';                check "p12 solo-pr asks on git reset --hard" ask 'destructive=ask'
+            hook "$PROJ" default 'git clean -fd';                          check "p13 solo-pr asks on git clean -fd" ask 'destructive=ask'
+            hook "$PROJ" default 'git commit -m "bash -c '\''git push'\''"'; check "p14 solo-pr allows commit msg mentioning bash -c" none
+
+cp "$PRESETS/solo-direct.json" "$CFG"
+on main;    hook "$PROJ" default 'git commit -m x';                        check "p15 solo-direct allows direct commit on main" none
+            hook "$PROJ" default 'git push origin main';                   check "p16 solo-direct allows direct push to main" none
+            GH_FAKE=main hook "$PROJ" default 'gh pr merge 12';            check "p17 solo-direct allows gh pr merge to main" none
+            hook "$PROJ" default 'git push --force origin main';           check "p18 solo-direct denies force-push to main" deny 'forcePush=deny'
+            hook "$PROJ" default 'git push origin +feature:main';          check "p19 solo-direct denies +refspec force-push to main" deny 'forcePush=deny'
+            hook "$PROJ" default 'git push origin --delete main';          check "p20 solo-direct denies remote delete of main" deny 'delete=deny'
+            hook "$PROJ" default 'git branch -D main';                     check "p21 solo-direct denies local branch -D main" deny 'delete_local=deny'
+            hook "$PROJ" default 'git reset --hard';                       check "p22 solo-direct asks on git reset --hard" ask 'destructive=ask'
+            hook "$PROJ" default 'git push origin prod';                   check "p23 solo-direct asks on push to prod" ask 'branch "prod"'
+
+# bash -c / eval wrapped command bypasses (single quotes, full path, flags)
+use_strict
+on feature; hook "$PROJ" default "bash -c 'git push origin main'";         check "w01 bash -c single-quoted git push" deny 'nested'
+            hook "$PROJ" default "/bin/bash -lc 'git commit -m x'";        check "w02 /bin/bash -lc single-quoted git commit" deny 'nested'
+            hook "$PROJ" default "eval 'git push origin main'";            check "w03 eval single-quoted git push" deny 'nested'
+            hook "$PROJ" default 'eval "git commit -m x"';                 check "w04 eval double-quoted git commit" deny 'nested'
+            hook "$PROJ" default "sh -c 'gh pr merge 12'";                 check "w05 sh -c single-quoted gh pr merge" deny 'nested'
+            hook "$PROJ" default "bash -c 'echo hello'";                   check "w06 bash -c harmless command allowed" none
+cp "$PRESETS/solo-direct.json" "$CFG"
+on main;    hook "$PROJ" default "bash -c 'git push --force origin main'"; check "w07 solo-direct denies bash -c force-push" deny 'nested'
+            hook "$PROJ" default "eval 'git branch -D main'";              check "w08 solo-direct denies eval branch -D" deny 'nested'
+            hook "$PROJ" default "eval 'git reset --hard HEAD'";           check "w09 solo-direct asks on eval reset --hard" ask 'nested'
+
 printf '%s' '{"version":2,"repos":{}}' >"$CFG"
 on feature; hook "$PROJ" default 'git commit -m x';                        check "c30 invalid config" deny 'invalid'
-use_default
+use_strict
             hook "$PROJ" default 'git commit -m x' "$NOJQ";                check "c31 jq missing" exit2 'jq not found'
 rm -f "$CFG"
 on main;    hook "$PROJ" default 'git commit -m x';                        check "c32 no config" none

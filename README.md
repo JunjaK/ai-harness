@@ -219,12 +219,14 @@ The agents are framework-agnostic by default. To specialize for your project:
 A `PreToolUse(Bash)` hook blocks or confirms git writes on protected branches, including in `/team-run` subagents. It does nothing until the project has `.claude/project-profile/guardrails.json`. `/team-init` (and `--update`) asks once which preset to use when the file is absent; while a harness project still has none, each session starts with a one-line notice pointing there.
 
 ```bash
-cp "<plugin>/hooks/guardrails/presets/default.json" .claude/project-profile/guardrails.json
+cp "<plugin>/hooks/guardrails/presets/solo-pr.json" .claude/project-profile/guardrails.json
 ```
 
 | Preset | Rules (root repo `"."`) |
 |--------|-------------------------|
-| `default.json` (recommended) | `main` `master` `prod` `prd` `production` → commit / push / merge **deny**; `stage` `staging` `dev` `develop` → **ask**; other branches allowed |
+| `solo-pr.json` (recommended default; also `default.json`) | `main` `master` → `gh pr merge` **allow**, direct commit / push **ask**, force-push & delete **deny**; `prod` `prd` `production` → commit / push **deny**, merge **ask**, force-push & delete **deny**; `stage` `staging` → commit / push **ask**, merge **allow**; `*` → force-push & destructive (`reset --hard`, `clean -f`) **ask** |
+| `solo-direct.json` | `main` `master` → direct commit / push / merge **allow**, force-push & delete **deny**; `prod*` → **ask** (force-push & delete **deny**); `*` → force-push & destructive **ask** |
+| `strict.json` | `main` `master` `prod` `prd` `production` → commit / push / merge / force-push / delete **deny**; `stage` `staging` `dev` `develop` → commit / push / merge / delete **ask**, force-push **deny** |
 | `light.json` | production branches → **ask** |
 | `toy.json` | no rules; copying it is an explicit opt-out and silences the session notice |
 
@@ -261,23 +263,25 @@ program names, and `xargs` for these prefixes. Unrecognized programs with a
 visible forbidden command are denied; quoted literal text is ignored. Codex
 `.rules` alone cannot cover commands that
 stay inside its sandbox. To install a preset from the Codex plugin, copy
-`<codex-plugin>/hooks/presets/default.json` (or `light.json` / `toy.json`) to
+`<codex-plugin>/hooks/presets/solo-pr.json` (or `solo-direct.json` / `strict.json` / `toy.json`) to
 the project config path; the Claude plugin uses
 `<claude-plugin>/hooks/guardrails/presets/`. If no config exists, neither hook
-changes command behavior. Run `python3 codex/hooks/tests/run.py` and
-`bash hooks/guardrails/tests/run.sh` to check both adapters.
+changes command behavior. Run `node scripts/run-tests.mjs` (or `python3 codex/hooks/tests/run.py` and
+`bash hooks/guardrails/tests/run.sh`) to check both adapters.
 
 Limits: the hook targets mistakes, not deliberate evasion (a script file or alias that runs `git push` is not seen). Codex tool hooks are not a complete enforcement boundary, and most subagent tool calls do not run this hook; keep server-side branch protection. Windows Git Bash and Codex Windows hook invocation are not yet verified. A generator command is still planned.
 
 The Claude hook is registered with `"onFailure": "block"`: when it times out (15 s), cannot start, or exits with a code other than 0 or 2, the command is blocked instead of run ([hooks reference](https://code.claude.com/docs/en/hooks)). Before this, a crashed or stalled check let the git command through.
 
-### Jev checks (optional)
+### Decision checks — Jev / Gemini Decision 2 (optional)
 
-Two advisory checks use [TypeSafe Jev](https://docs.typesafe.ai/models), a model that answers typed questions with probabilities instead of writing text. Turn them on in **`/plugin` → junjak-ai-harness → Configure**:
+Two advisory checks use an external decision model — either [TypeSafe Jev](https://docs.typesafe.ai/models) (default `jev`) or **Google Gemini Decision 2** (`gemini-decision`, model `gemini-decision-2`) — that answers typed questions with probabilities instead of writing text. Configure them in **`/plugin` → junjak-ai-harness → Configure**:
 
 | Setting | Default | Effect |
 |---|---|---|
-| `jev_api_key` | empty | Your TypeSafe key, masked and stored in the OS credential store. Without it both checks skip. |
+| `jev_provider` | `jev` | Decision provider: `jev` (TypeSafe) or `gemini-decision` (Google Gemini Decision 2). |
+| `jev_api_key` | empty | Your TypeSafe key (when `jev_provider` is `jev`), masked and stored in the OS credential store. |
+| `gemini_api_key` | empty | Your Google API key (when `jev_provider` is `gemini-decision`), masked and stored in the OS credential store. |
 | `jev_qa_crosscheck` | on | `agentic-testing` / `/team-qa` call the plugin's MCP tool `qa_crosscheck` once per scenario. |
 | `jev_stop_gate` | off | After each reply, a `Stop` hook of type `mcp_tool` calls the MCP tool `stop_gate` to check completion claims. |
 
