@@ -1,15 +1,6 @@
 #!/usr/bin/env node
-// verify skill — plant one violation, run the test, always restore (reference/verification-loop.md: a check is only
-// evidence once it has been seen to fail). Ported from the company harness (qesg-harness scripts/lib/verify-plant.mjs,
-// v1.7.0, 2026-10-29, including its security-review fixes).
-//
-// - Replaces --find only when it occurs exactly once in the file (never several places, never the wrong one).
-// - The test command exiting non-zero → 됨 (caught the violation); exiting 0 → 안 됨 (missed it); not run → 안 됨.
-// - Keeps the original under _workspace/verify/plant/, restores it when done (signals included) and checks sha256.
-//   A backup left by an interrupted run blocks a new plant until `--restore`.
-//
-// Usage: node plant.mjs <file> --find <text> --replace <text> -- <test command…>   (exit 0 caught, 1 missed, 2 error)
-//        node plant.mjs --restore
+// Plant one violation, run the test command, and always restore the original file with sha256 verification.
+// Usage: node plant.mjs <file> --find <text> --replace <text> -- <test command…> | node plant.mjs --restore
 
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';

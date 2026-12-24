@@ -6,11 +6,13 @@ A lean, TypeScript-first developer harness for **Claude Code**, **Codex**, and *
 
 Instead of multi-agent company roleplay, the harness focuses on crisp, verifiable tools and skills that directly eliminate common solo-development failure modes:
 
-- **Unified Node.js Hook Core + Resident MCP Gate (`mcp/gate.mjs`)** — A single zero-dependency Node.js judge (`hooks/lib/bash-judge.mjs`) enforces opt-in branch guardrails (`solo-pr`, `solo-direct`, `strict`, `light`, `toy`) and `forbiddenCommands` across Claude, Codex, and Antigravity. Claude runs `PreToolUse(Bash)` and opt-in `PostToolUse` narration checks through the resident `mcp/gate.mjs` server (eliminating per-call cold starts with `git-memo` caching and `U+2028`/`U+2029`-safe line parsing).
+- **Unified Node.js Hook Core + Resident MCP Gate (`mcp/gate.mjs`)** — A single zero-dependency Node.js judge (`hooks/lib/bash-judge.mjs`) enforces opt-in branch guardrails (`solo-pr`, `solo-direct`, `strict`, `light`, `toy`) and `forbiddenCommands` across Claude, Codex, and Antigravity. Claude runs `PreToolUse(Bash)` and opt-in `PostToolUse` narration checks through the resident `mcp/gate.mjs` server (eliminating per-call cold starts with `git-memo` caching and `U+2028`/`U+2029`-safe line parsing). `hooks/post-bash.mjs` adds non-blocking package-install advisories after `pnpm add`/`npm install`/`bun add`/`yarn add` using `deps-latest` cache/metadata (silently passing through offline).
 - **Authoritative Verification & Comment Hygiene (`verify` + `comments:check`)** — Gates come from `.claude/project-profile/verify.json` and are judged by `verify.mjs` (`됨` / `미검증` / `안 됨`: empty test runs, false-pass `|| true`/`--exit-zero`/`ignoreFailures`, unreadable counts, or failures above baseline cannot pass). Passing `--changed <base>` also checks diff-touched comment hygiene (`check-comments.mjs`), and `plant.mjs` proves a new check catches a planted violation.
-- **Unified Lightweight CLI (`scripts/harness.mjs`)** — Single entrypoint routing `check`, `verify`, `verify:plant`, `deps:latest`, `worktree:prune`, `comments:check`, `qa-profile`, `agy:build`, and `agy:install`.
+- **Unified Lightweight CLI (`scripts/harness.mjs`)** — Single entrypoint routing `check`, `verify`, `verify:plant`, `deps:latest`, `worktree:prune`, `comments:check`, `local`, `qa-profile`, `agy:build`, and `agy:install`.
+- **Per-PC Local Settings (`.claude/project-profile/local.json`)** — Stores machine-specific ego QA profiles and local app/DB ports via `harness.mjs local` and auto-registers `.claude/project-profile/local.json` in `.git/info/exclude` so git working trees stay clean (linked worktrees share the primary checkout's file).
 - **Antigravity (`agy`) Native Bundle Builder (`scripts/build-agy.mjs`)** — Atomically compiles and installs a native Antigravity plugin bundle from this single canonical repo, enforcing the 24KB per-skill cap and emitting `agy`-native hooks (`hooks/lib/agy-io.mjs`).
 - **Offline `SessionStart` Diagnostics (`hooks/session-start.mjs`)** — Zero-network startup check shared by Claude, Codex, and Antigravity: `mise.toml` missing tools, `package.json` key framework versions, stale `_docs/active/` docs, active guardrails preset, and excessive linked worktrees.
+- **PostgreSQL ERD (`erd`), Safe DB Runbooks (`db-runbook`), Generic ESLint Rules & Skill Evals** — Ephemeral-DB PostgreSQL ERD generation with `crowfoot` v2 + direct `pg_class`/`pg_constraint` verification (`erd`), 6-guard SQL data-change template + manual production runbook (`db-runbook`), individually named FE safety ESLint rules (`templates/eslint/harness-rules.mjs`), and a lightweight with/without Δ skill ablation suite (`evals/`).
 - **Browser E2E & On-Demand Agentic QA** — [ego lite](https://lite.ego.app/) is the only browser driver for any browser-driving task (with dedicated `harness-qa*` profiles via `qa-profile.mjs` and a hook denying agent-browser, Aside, Playwright MCP, and Chrome panes). `agentic-testing` runs verify-only goal checks on demand (`--crystallize` emits Playwright `.spec.ts` only when requested); `/test-scenario-doc` generates interactive human QA checklists.
 - **Document Storage (3 buckets)** — `_docs/` (project) · `.claude/wiki/` (agent-maintained LLM wiki) · `_workspace/` (throwaway run output, gitignored except `README.md`). Inside `_docs/`, **lifecycle** buckets ride `planning → processing → complete`; **collection** buckets (`intent/`, `handoff/`, plus project-declared ones) are append-only records.
 - **Renewal Mode Gate & YAGNI Minimalism** — Non-trivial refactors open with **A (compatible)** vs **B (destructive renewal)**; `coding-standards` §4 enforces a YAGNI ladder; `brainstorm` opens with a Blindspot Pass and `verification-loop` includes an opt-in human comprehension quiz.
@@ -38,6 +40,7 @@ node scripts/harness.mjs verify:plant <file> --find A --replace B -- <cmd>
 node scripts/harness.mjs deps:latest [repo] <pkg ...>        # npm cool-down (3d / 7d major), peers & advisories
 node scripts/harness.mjs worktree:prune [repo] [--apply]     # dry-run by default; safe merged/closed worktree cleanup
 node scripts/harness.mjs comments:check [--base main | --all]
+node scripts/harness.mjs local [repo] [--qa-profiles harness-qa1] [--app-port 3000] [--db-port 5432]
 node scripts/harness.mjs qa-profile [--space-name <task>]    # ego-browser QA profile & hold manager
 node scripts/harness.mjs agy:build [--out <dir>]             # build Antigravity bundle (default: _workspace/agy-bundle)
 node scripts/harness.mjs agy:install                         # atomically install into ~/.gemini/config/plugins/junjak-ai-harness
@@ -133,6 +136,41 @@ The builder enforces the 24KB `SKILL.md` limit, substitutes `${CLAUDE_PLUGIN_ROO
 ### Adapting to Your Stack
 
 Run `/team-init` (or `/team-init --update`) to generate `.claude/project-profile/` (`stack.md`, `verify.json`, `guardrails.json`, `structure.md`, `code-style.md`, `api-layer.md`, `state-management.md`, `testing.md`).
+
+### Per-PC Local Settings (`.claude/project-profile/local.json`)
+
+Keep machine-specific values out of git with `harness.mjs local`:
+
+```bash
+node scripts/harness.mjs local --qa-profiles harness-qa1,harness-qa2 --app-port 3000 --db-port 5432
+```
+
+- Writes atomically to `<primary-checkout>/.claude/project-profile/local.json` and auto-appends it to `.git/info/exclude` (never modifies tracked `.gitignore`).
+- Linked worktrees share the primary checkout's `local.json`. `qa-profile.mjs` prefers free profiles listed in `ego.qaProfiles` first.
+
+### Generic FE Safety ESLint Rules (`templates/eslint/harness-rules.mjs`)
+
+Import the zero-dependency flat-config snippet into any project's `eslint.config.mjs`:
+
+```js
+import { harnessRules } from './path/to/harness-rules.mjs';
+
+export default [
+  ...harnessRules({ vue: true, ts: true, security: true, jsx: true }),
+];
+```
+
+Each check is an individually named rule (`harness/no-unknown-cast`, `harness/no-dangerous-html`, `harness/no-eval`, `harness/e2e-no-wait-timeout`, `harness/e2e-no-page-click`, `harness/e2e-no-local-storage-seed`) so `--suppress-rule` / inline disables stay scoped per check.
+
+### Skill Evals (`evals/`)
+
+Measure with-skill vs without-skill ablation (`Δ`) across core skills (`verify`, `correct`, `deps`, `worktree`, `erd`):
+
+```bash
+claude plugin eval . --scaffold --allow-tools Bash Edit Write --runs 2 --concurrency 4 --max-cost-usd 25 --no-publish
+```
+
+Static fixture integrity is verified in CI via `node --test scripts/tests/evals.test.mjs`; run outputs under `evals/results/` are gitignored.
 
 ### Guardrails (optional)
 
@@ -265,6 +303,8 @@ During implementation, verification failures and blockers remain in the active `
 | `correct` | Structural recurrence prevention: fix repeated mistakes at design/type/lint/test level before rules |
 | `deps` | npm registry version advisor (`harness.mjs deps:latest`): 3-day / 7-day major cool-down, peer compatibility, security advisories |
 | `worktree` | Safe worktree pruning (`harness.mjs worktree:prune`): merged/closed PRs, clean tree, 0 unpushed, no live Orca terminal, clean submodules |
+| `erd` | Ephemeral PostgreSQL DB dump → `crowfoot` v2 (`build --strict`, `plan --check`, `arrange --check`) → direct `pg_class`/`pg_constraint` catalog diff |
+| `db-runbook` | 6-guard data-change SQL template (`resources/db-script.sql`) + human-executed production runbook (`resources/runbook.md`) |
 | `contract-sync` | Regenerate generated API clients after backend changes (with running BE branch/HEAD check), isolate churn, cross-check consumption sites |
 | `browser-e2e` | Only browser driver (ego lite) + dedicated `harness-qa*` profile reservation (`qa-profile.mjs`) |
 | `agentic-testing` | On-demand adapter-based goal verification (`passed`/`failed`/`blocked`) + optional `--crystallize` |
@@ -310,10 +350,11 @@ junjak-ai-harness/
 │   ├── test-scenario-doc.md     # /test-scenario-doc
 │   └── brain-connect.md         # /brain-connect
 ├── hooks/
-│   ├── hooks.json               # Claude hook registration (gate MCP, session-start, stop, reply-language, jev)
+│   ├── hooks.json               # Claude hook registration (gate MCP, session-start, post-bash, stop, reply-language, jev)
 │   ├── lib/                     # Shared zero-dep Node core (bash-judge, narration-language, reply-language, agy-io, git-memo)
 │   ├── session-start.mjs        # Offline diagnostics (mise, deps, stale docs, guardrails preset, worktrees)
 │   ├── pre-bash.mjs             # CLI entrypoint for Codex/Antigravity PreToolUse(Bash/run_command)
+│   ├── post-bash.mjs            # Non-blocking PostToolUse package install advisory (deps-latest cache/registry)
 │   ├── stop.mjs                 # Root stray-artifact warning (+ agy Stop loop guard)
 │   ├── reply-language.mjs       # Opt-in Korean reply rewrite (Claude / Codex / agy)
 │   ├── browser-guard.sh         # PreToolUse ego lite enforcement
@@ -326,13 +367,16 @@ junjak-ai-harness/
 │   ├── jev.mjs · jev_server.py  # Jev / Gemini Decision 2 MCP server
 │   └── tests/
 ├── scripts/
-│   ├── harness.mjs              # Unified CLI (check, verify, verify:plant, deps:latest, worktree:prune, comments:check, qa-profile, agy:build, agy:install)
+│   ├── harness.mjs              # Unified CLI (check, verify, verify:plant, deps:latest, worktree:prune, comments:check, local, qa-profile, agy:build, agy:install)
 │   ├── check.mjs                # Manifest, skill (24KB), reference, and temp-dir agy bundle validator
 │   ├── build-agy.mjs            # Antigravity bundle builder CLI
 │   ├── run-tests.mjs            # Unified Node + Python + Shell test runner
-│   └── lib/                     # build-agy, check-comments, check-manifests, check-skills, deps-latest, frontmatter, semver-lite, worktree-prune
+│   └── lib/                     # build-agy, check-comments, check-manifests, check-skills, deps-latest, frontmatter, local-settings, semver-lite, worktree-prune
+├── templates/
+│   └── eslint/harness-rules.mjs # Generic FE safety ESLint flat-config rules (TS, React, Vue, E2E)
+├── evals/                       # Lightweight with/without Δ skill ablation suite (verify, correct, deps, worktree, erd)
 ├── reference/                   # 5 methodology documents — read, never invoked
-└── skills/                      # 22 lean developer skills (all <= 24KB)
+└── skills/                      # 24 lean developer skills (all <= 24KB)
 ```
 
 ### CLAUDE.md Note

@@ -144,6 +144,14 @@ export function buildAgyHooksJson(pluginName = 'junjak-ai-harness') {
           ],
         },
       ],
+      PostToolUse: [
+        {
+          matcher: 'run_command',
+          hooks: [
+            { type: 'command', command: 'node ./hooks/post-bash.mjs --agy', timeout: 10 },
+          ],
+        },
+      ],
       Stop: [
         { type: 'command', command: 'node ./hooks/stop.mjs --agy', timeout: 15 },
       ],
@@ -242,6 +250,7 @@ export function buildAgyBundle({
     const isTest = (/** @type {string} */ rel) => /(^|\/)tests(\/|$)/.test(rel) || /\.test\.m?js$/.test(rel);
     copyDir(join(srcRoot, 'hooks'), join(staging, 'hooks'), (rel) => rel === 'hooks.json' || isTest(rel));
     copyDir(join(srcRoot, 'scripts'), join(staging, 'scripts'), isTest);
+    copyDir(join(srcRoot, 'templates'), join(staging, 'templates'));
     copyDir(join(srcRoot, 'reference'), join(staging, 'reference'));
 
     // 5. Atomic swap with rollback on failure

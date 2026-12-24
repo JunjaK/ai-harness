@@ -1,17 +1,5 @@
 #!/usr/bin/env node
-// verify skill — run the project's authoritative gates from .claude/project-profile/verify.json and print an evidence
-// block (reference/verification-loop.md: Baseline & Net-New, Vacuity guard). Ported from the company harness
-// (qesg-harness scripts/lib/verify.mjs, v1.5.0, 2026-10-18); commands come from verify.json instead of a policy file.
-//
-// Verdicts per step (됨 / 미검증 / 안 됨, as in /debug):
-//   kind "exit"    exit 0 → 됨, otherwise 안 됨.
-//   kind "errors"  exit 0 → 됨. Otherwise the error count is read: unreadable or above `baseline` → 안 됨;
-//                  at or below a non-zero baseline → 미검증 (counts only — error signatures are not compared).
-//   kind "test"    0 tests ran → 안 됨; passed with an unreadable count → 미검증; failures above `failBaseline` →
-//                  안 됨; at or below a non-zero failBaseline → 미검증 (failing test names are not compared).
-// Overall: any 안 됨 → 안 됨, else any 미검증 → 미검증, else 됨. Exit 0 됨 · 1 안 됨 · 3 미검증 · 2 config/usage error.
-// Steps a human or agent still fills (contract sync, planted violation, persistence) are listed as "fill in".
-//
+// Run authoritative project-profile verify.json gates and emit a 됨 / 미검증 / 안 됨 evidence report.
 // Usage: node verify.mjs [--root <dir>] [--only <name,…>] [--changed <base-ref>] [--json]
 
 import { spawnSync } from 'node:child_process';

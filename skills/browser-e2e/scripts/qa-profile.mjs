@@ -22,6 +22,8 @@ import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { localProfilesFor, readLocal } from '../../../scripts/lib/local-settings.mjs';
+
 /** @typedef {(script: string) => { status: number | null, stdout: string, stderr: string }} EgoRun */
 /** @typedef {{ id: string, name: string, isDefault?: boolean }} Profile */
 /** @typedef {{ id: number, name: string, profileId: string }} Space */
@@ -228,16 +230,28 @@ const qaNumber = (name) => {
 };
 
 /**
- * Free QA profiles (by number) and the name/folder a new one would get.
+ * Free QA profiles (preferred local profiles first, then numeric order) and next new name/folder.
  * @param {EgoState} state
  * @param {(dir: string) => boolean} [dirExists]
  * @param {Set<string>} [reserved]
+ * @param {string[]} [preferredProfiles]
  */
-export function planProfiles(state, dirExists = () => false, reserved = /** @type {Set<string>} */ (new Set())) {
+export function planProfiles(
+  state,
+  dirExists = () => false,
+  reserved = /** @type {Set<string>} */ (new Set()),
+  preferredProfiles = [],
+) {
   const busy = new Set([...state.spaces.map((s) => s.profileId), ...reserved]);
   const qa = state.profiles.filter((p) => typeof p.name === 'string' && p.name.startsWith(QA_PREFIX));
   const order = (/** @type {Profile} */ p) => qaNumber(p.name) ?? Number.MAX_SAFE_INTEGER;
-  const free = qa.filter((p) => !busy.has(p.id)).sort((a, b) => order(a) - order(b) || a.name.localeCompare(b.name));
+  const prefIndex = (/** @type {Profile} */ p) => {
+    const idx = preferredProfiles.indexOf(p.name);
+    return idx === -1 ? Number.MAX_SAFE_INTEGER : idx;
+  };
+  const free = qa
+    .filter((p) => !busy.has(p.id))
+    .sort((a, b) => prefIndex(a) - prefIndex(b) || order(a) - order(b) || a.name.localeCompare(b.name));
   const taken = new Set(state.profiles.map((p) => p.id));
   const numbers = state.profiles.map((p) => /^Profile (\d+)$/.exec(p.id)).filter((m) => m !== null).map((m) => Number(m[1]));
   let dir = Math.max(0, ...numbers) + 1;
@@ -454,7 +468,8 @@ export function reholdCommand(r, now = Date.now()) {
  * @param {{ count?: number, spaceName?: string, ego?: EgoRun, launch?: (dir: string) => { ok: true } | { ok: false, error: string },
  *   dirExists?: (dir: string) => boolean, sleep?: (ms: number) => void, now?: () => number,
  *   lock?: () => ({ ok: true, release: () => void } | { ok: false, error: string }),
- *   store?: ReservationStore, owner?: Owner, purpose?: string, keep?: boolean, hours?: number }} o
+ *   store?: ReservationStore, owner?: Owner, purpose?: string, keep?: boolean, hours?: number,
+ *   preferredProfiles?: string[] }} o
  * @returns {{ ok: true, profiles: { id: string, name: string, created: boolean, space?: number, until: number | null }[] } | { ok: false, error: string }}
  */
 export function qaProfiles({
@@ -471,11 +486,21 @@ export function qaProfiles({
   purpose = '',
   keep = false,
   hours = DEFAULT_HOURS,
+  preferredProfiles,
 }) {
   if (!Number.isInteger(count) || count < 1 || count > 5) return { ok: false, error: '--count must be 1–5' };
   const badOpt = reserveOptionProblem({ purpose, hours });
   if (badOpt) return { ok: false, error: badOpt };
   if (spaceName !== undefined && !SPACE_NAME.test(spaceName)) return { ok: false, error: SPACE_NAME_PROBLEM };
+  let preferred = preferredProfiles;
+  if (preferred === undefined) {
+    if (existsSync(owner.cwd)) {
+      const local = readLocal(owner.cwd);
+      preferred = local.ok ? localProfilesFor(local.value) : [];
+    } else {
+      preferred = [];
+    }
+  }
   const held = lock();
   if (!held.ok) return held;
   try {
@@ -490,7 +515,9 @@ export function qaProfiles({
       if (clash) return { ok: false, error: clash };
     }
     /** @type {{ id: string, name: string, created: boolean, space?: number }[]} */
-    const chosen = planProfiles(state.value, dirExists, reserved).free.slice(0, count).map((p) => ({ id: p.id, name: p.name, created: false }));
+    const chosen = planProfiles(state.value, dirExists, reserved, preferred)
+      .free.slice(0, count)
+      .map((p) => ({ id: p.id, name: p.name, created: false }));
     while (chosen.length < count) {
       const plan = planProfiles(state.value, dirExists, reserved);
       if (plan.qaCount >= MAX_QA_PROFILES) {

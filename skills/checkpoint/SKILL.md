@@ -1,138 +1,45 @@
 ---
 name: checkpoint
-description: "Save and restore work state across sessions, branches, and compactions. Use when saving progress before stopping, switching branches, or when the /checkpoint command is invoked."
+description: "Save and restore work state across sessions, branches, and compactions via .claude/session-state/. Use for /checkpoint or saving progress before stopping or switching branches. Distinct from Claude Code's built-in /resume."
 ---
 
 # Checkpoint Management
 
-Persist work state for cross-session recovery. Checkpoints capture everything needed to resume work without re-reading the entire codebase.
-
-## Checkpoint Format
-
-```markdown
-# Checkpoint: {title}
-**Branch**: {git branch name}
-**Timestamp**: {YYYY-MM-DD HH:MM}
-**Plan**: {_docs/ plan file path, or "none"}
-
-## Current Progress
-- [x] Completed step 1
-- [x] Completed step 2
-- [ ] Remaining step 3
-- [ ] Remaining step 4
-
-## Modified Files
-{output of git status --short, staged + unstaged}
-
-## Key Decisions
-- {Decision}: {Rationale}
-
-## Verified Approaches
-- {Approach}: {Evidence it works — test pass, build success, etc.}
-
-## Failed Approaches
-- {Approach}: {Why it failed — error message, wrong assumption, etc.}
-
-## Blockers / Gotchas
-- {Anything the next session needs to watch out for}
-
-## Next Steps
-1. {Concrete, actionable next task}
-2. {Second task}
-3. {Third task}
-```
+Persist structured work state for cross-session, cross-branch, and post-compaction recovery. Use Claude Code's built-in `/resume` or `--continue` to resume the same conversation transcript; use `/checkpoint` when you need a portable state snapshot across branches, compactions, or fresh sessions.
 
 ## Storage
 
-`.claude/session-state/` is gitignored, throwaway runtime data in the **primary** working tree (`$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/.claude/session-state`). Each session writes only its own folder, so concurrent sessions in one tree never overwrite each other.
+`.claude/session-state/` is gitignored runtime data in the **primary** working tree (`$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/.claude/session-state`). Always write via absolute path so subfolder cwds never create nested `.claude/session-state/` directories; add `.claude/session-state/` to `.gitignore` if missing.
 
-```
+```text
 .claude/session-state/
-├── sessions/<session_id>/             # one folder per session; <session_id> = $CLAUDE_CODE_SESSION_ID
-│   ├── current.md                     # this session's live work state
+├── sessions/$CLAUDE_CODE_SESSION_ID/
+│   ├── current.md                     # live work state (snapshotted by hooks)
 │   └── checkpoints/
-│       ├── latest.md                  # newest checkpoint (overwritten)
-│       ├── checkpoint-20260416-1430.md
-│       └── ...                        # timestamped, max 10
+│       ├── latest.md                  # overwritten on each save
+│       └── checkpoint-YYYYMMDD-HHMM.md  # timestamped (keep max 10)
 ├── runs/<plan-id>.json                # optional per-plan run record
-└── learnings/<topic>.md               # shared across sessions (continuous-learning)
+└── learnings/<topic>.md               # shared learnings (continuous-learning)
 ```
 
-- Paths in this skill and in hook messages are relative to that primary tree. Write with the absolute path (`<primary tree>/.claude/session-state/…`), never a relative one: an agent whose cwd is a subfolder (for example `.claude/project-profile/`) would otherwise create a stray nested `.claude/session-state/` there.
-- Before the first write, make sure the project's `.gitignore` carries `.claude/session-state/`; append the line if it is missing and tell the user.
-- `$CLAUDE_CODE_SESSION_ID` is set in every Bash tool and hook subprocess and equals the hook input's `session_id`. It survives `--resume`/`--continue` and changes on `/clear`, so a cleared session starts a new folder.
-- Folders under `sessions/` with no file newer than 14 days are deleted at SessionEnd. `runs/` and `learnings/` are never pruned by hooks. Lessons worth keeping move to `_docs/reference/` (continuous-learning → Promote).
+- Session folders idle > 14 days are pruned by `session-end.sh`. `runs/` and `learnings/` are never hook-pruned.
+
+## Checkpoint Format
+
+Include only concise, verifiable facts:
+- Header: `# Checkpoint: {title}`, **Branch**, **Timestamp** (`YYYY-MM-DD HH:MM`), **Plan** (`_docs/` path or `none`)
+- **Current Progress**: checked/unchecked steps
+- **Modified Files**: `git status --short`
+- **Key Decisions** / **Verified Approaches** (with command/test evidence) / **Failed Approaches** / **Blockers**
+- **Next Steps**: concrete ordered actions
 
 ## Save Checkpoint
 
-### Manual Save
-
-When user runs `/checkpoint save [title]` or when explicitly asked:
-
-1. Capture git state:
-   ```bash
-   git branch --show-current
-   git status --short
-   ```
-2. Summarize conversation progress (completed/remaining from tasks or context)
-3. Write checkpoint file using the format above
-4. Save to both `latest.md` and a timestamped file in `sessions/$CLAUDE_CODE_SESSION_ID/checkpoints/`
-
-### Auto-Save (Hook Triggered)
-
-Hooks snapshot the session's own `current.md` at these events:
-- **SessionEnd**: `session-end.sh`, once when the session terminates
-- **Pre-Compact**: `pre-compact.sh`, before compression (silent — Claude gets no turn before compacting)
-
-After compaction, `session-compact.sh` (SessionStart `compact`) puts `current.md` back into Claude's context.
-
-The `Stop` hook (after every reply) does not touch session state.
+- **Manual Save** (`/checkpoint save [title]`): capture `git branch --show-current` and `git status --short`, summarize progress/evidence/next steps in the format above, write both `latest.md` and `checkpoint-YYYYMMDD-HHMM.md`, and prune timestamped copies beyond the newest 10 (`ls -1t …/checkpoint-*.md | tail -n +11 | xargs rm -f`).
+- **Auto-Save (Hooks)**: `pre-compact.sh` and `session-end.sh` snapshot `current.md`; `session-compact.sh` restores `current.md` after compaction.
 
 ## Restore Checkpoint
 
-### Load Process
-
-1. Pick the checkpoint: this session's `sessions/$CLAUDE_CODE_SESSION_ID/checkpoints/latest.md` (or a named one). If this session has none — a new or `/clear`ed session — list the other sessions' `latest.md` newest first (session id, timestamp, title, branch) and let the user choose. Never pick another session's state silently.
-2. Parse all sections
-3. Compare current branch with checkpoint branch:
-   - Same branch: proceed normally
-   - Different branch: warn user, suggest `git checkout {branch}`
-4. Check if plan file exists → load for additional context
-5. Check modified files against current `git status`:
-   - Files still modified: "Continuing from last state"
-   - Files committed since: "Changes from checkpoint have been committed"
-   - New modifications: "New changes since checkpoint"
-6. Present Next Steps as actionable items
-7. Begin work on the first remaining step
-
-### Branch Recovery
-
-If checkpoint was on a different branch:
-```
-⚠ Checkpoint was on branch: feat/auth
-   Current branch: main
-
-Options:
-1. Switch to feat/auth and continue
-2. Stay on main and use checkpoint as reference only
-```
-
-## Cleanup
-
-- Keep max **10** timestamped checkpoints
-- Auto-clean when saving new checkpoint:
-  ```bash
-  ls -1t sessions/<session_id>/checkpoints/checkpoint-*.md | tail -n +11 | xargs rm -f
-  ```
-- `latest.md` is never auto-cleaned (always available)
-
-## Quick Reference
-
-```
-Save:    /checkpoint save "title"     or auto (hooks)
-Load:    /checkpoint                  or /checkpoint load [id]
-List:    /checkpoint list
-Storage: .claude/session-state/sessions/$CLAUDE_CODE_SESSION_ID/checkpoints/
-Format:  Branch + Progress + Decisions + Verified + Failed + Next Steps
-Max:     10 timestamped + 1 latest
-```
+1. **Load Process**: read `sessions/$CLAUDE_CODE_SESSION_ID/checkpoints/latest.md` (or the requested timestamp/title). If this session has none, list other sessions' `latest.md` newest first (session id, timestamp, title, branch) and ask the user to pick — never restore another session's state silently.
+2. **Branch & git check**: compare checkpoint branch vs current branch (warn and offer `git checkout {branch}` vs reference-only if different); check `git status` against recorded modified files; load the linked `_docs/` plan if present.
+3. Surface the **Next Steps** and resume from the first remaining item.

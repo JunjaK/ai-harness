@@ -1,10 +1,12 @@
 // Tests for qa-profile.mjs with a fake ego (no browser). Run: node --test skills/browser-e2e/scripts/qa-profile.test.mjs
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, utimesSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 
+import { writeLocal } from '../../../scripts/lib/local-settings.mjs';
 import {
   acquireLock,
   argsProblem,
@@ -330,5 +332,28 @@ describe('reservations: --hold --space-name, --close, --keep, owner tracking, sa
     assert.match(argsProblem(['--unknown']) ?? '', /unknown argument/);
     assert.match(argsProblem(['--hold', 'harness-qa1', '--close', '1']) ?? '', /cannot be combined/);
     assert.match(argsProblem(['--force']) ?? '', /only be used with/);
+  });
+
+  it('prefers free QA profiles configured in per-PC .claude/project-profile/local.json', () => {
+    const repo = mkdtempSync(join(tmpdir(), 'harness-qa-local-'));
+    try {
+      spawnSync('git', ['-C', repo, 'init', '-q', '-b', 'main'], { encoding: 'utf8' });
+      writeFileSync(join(repo, 'README.md'), 'test\n');
+      writeLocal(repo, { ego: { qaProfiles: ['harness-qa3', 'harness-qa2'] }, ports: {} });
+
+      const f = fakeEgo({
+        profiles: [
+          ...REAL,
+          { id: 'Profile 16', name: 'harness-qa1' },
+          { id: 'Profile 17', name: 'harness-qa2' },
+          { id: 'Profile 18', name: 'harness-qa3' },
+        ],
+      });
+      const r = qaProfiles({ ...base(), owner: { owner: 'session:sess-L', cwd: repo }, count: 2, ego: f.ego, launch: f.launch });
+      assert.equal(r.ok, true, JSON.stringify(r));
+      assert.deepEqual(r.ok && r.profiles.map((p) => p.name), ['harness-qa3', 'harness-qa2']);
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
+    }
   });
 });

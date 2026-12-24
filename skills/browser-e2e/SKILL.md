@@ -17,7 +17,7 @@ ego lite is the **only** driver. agent-browser, Aside, Playwright MCP, Claude in
 ## Gate — check once at skill entry, then trust the result
 
 1. **CLI present** — `ego-browser --version` exits `0`.
-2. **QA profile ready** — `node "<this skill's base directory>/scripts/qa-profile.mjs"` exits `0`. It picks a QA profile (name starts with `harness-qa`) that has no open task space, or creates `harness-qaN` when none is free (up to 10). Every other profile may hold a real account and is never selected.
+2. **QA profile ready** — `node "<this skill's base directory>/scripts/qa-profile.mjs"` exits `0`. It picks a free QA profile (preferring any `ego.qaProfiles` listed in `.claude/project-profile/local.json`, set via `node "<plugin>/scripts/harness.mjs" local --qa-profiles harness-qa1,...`), or creates `harness-qaN` when none is free (up to 10). Every other profile may hold a real account and is never selected.
 
 | Outcome | Action |
 |---|---|

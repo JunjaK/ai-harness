@@ -13,6 +13,7 @@ const NODE_TESTS = [
   'hooks/reply-language/tests/reply-language.test.mjs',
   'hooks/tests/bash-judge.test.mjs',
   'hooks/tests/narration-language.test.mjs',
+  'hooks/tests/post-bash.test.mjs',
   'hooks/tests/session-start.test.mjs',
   'mcp/tests/gate.test.mjs',
   'mcp/tests/jev-launcher.test.mjs',
@@ -23,7 +24,10 @@ const NODE_TESTS = [
   'scripts/tests/check-comments.test.mjs',
   'scripts/tests/check.test.mjs',
   'scripts/tests/deps-latest.test.mjs',
+  'scripts/tests/eslint-rules.test.mjs',
+  'scripts/tests/evals.test.mjs',
   'scripts/tests/harness.test.mjs',
+  'scripts/tests/local-settings.test.mjs',
   'scripts/tests/worktree-prune.test.mjs',
 ];
 
