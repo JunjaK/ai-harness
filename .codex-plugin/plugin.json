@@ -10,7 +10,8 @@
   "homepage": "https://github.com/JunjaK/ai-harness",
   "repository": "https://github.com/JunjaK/ai-harness",
   "license": "MIT",
-  "skills": "./skills/",
+  "skills": "./codex/skills/",
+  "hooks": "./codex/hooks.json",
   "interface": {
     "displayName": "AI Harness for Codex",
     "shortDescription": "Project analysis, implementation, and debugging workflows",

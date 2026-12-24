@@ -16,7 +16,6 @@ import { disableGitMemo, enableGitMemo, gitSignature, memoGit } from '../lib/git
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const PRESETS = join(REPO_ROOT, 'hooks', 'guardrails', 'presets');
 const PRE_BASH = join(REPO_ROOT, 'hooks', 'pre-bash.mjs');
-const CODEX_PRE_BASH = join(REPO_ROOT, 'codex', 'hooks', 'pre-bash.mjs');
 
 function git(args, cwd) {
   return execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'init.defaultBranch=main', ...args], {
@@ -219,13 +218,13 @@ describe('bash-judge presets, wrappers, worktrees, and gh pr merge', () => {
     }
   });
 
-  it('runs pre-bash.mjs and codex/hooks/pre-bash.mjs CLIs end-to-end', () => {
+  it('runs pre-bash.mjs CLIs end-to-end across Codex and Antigravity flags', () => {
     const f = makeFixture();
     try {
       f.setPreset('solo-pr');
       f.on('main');
 
-      const codexRes = spawnSync(process.execPath, [CODEX_PRE_BASH], {
+      const codexRes = spawnSync(process.execPath, [PRE_BASH, '--codex'], {
         input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'git commit -m x' }, cwd: f.proj }),
         encoding: 'utf8',
       });
