@@ -10,7 +10,7 @@ When the same mistake repeats, adding another prose rule to a doc rarely stops i
 ## Workflow (execute in order)
 
 ### 1. Identify the recurring class (evidence required)
-Group mistakes that have happened **two or more times** in commits, reverts, review comments, or bypass comments (`eslint-disable`, `@ts-ignore`, workarounds). Cite the concrete evidence (commit SHAs, file:line, or review notes). Do not invent speculative rules without evidence.
+Group mistakes that have happened **two or more times** in commits, reverts, review comments, bypass comments (`eslint-disable`, `@ts-ignore`, workarounds), or recurring feedback memories (`node scripts/harness.mjs memory:lint` flags feedback memories at `>= 3` recurrences without a matching guard). Cite the concrete evidence (commit SHAs, file:line, or review notes). Do not invent speculative rules without evidence.
 
 ### 2. Block at the earliest possible layer
 Pick the **highest** layer in the ladder that can enforce the invariant. Whenever you skip a higher layer, state why it cannot enforce it.

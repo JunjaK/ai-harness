@@ -46,5 +46,6 @@ Applies to `.claude/wiki/`, `.claude/project-profile/`, and `_docs/reference/`:
 1. **Link, don't duplicate.** Route to the single source of truth (code, skill, reference doc) instead of copying facts that will drift.
 2. **Same change, same update.** Update invalidated docs in the same commit as the code/API/verify/command change that broke them.
 3. **Self-audit (lint).** Before acting on a recalled learning or wiki claim naming a file/flag/function, verify it still exists in code.
+4. **Feedback promotion lint (`memory:lint`).** Prose-only feedback memories that keep recurring (`>= 3` times by default) should climb the ladder: **memory → CLAUDE.md hardline → mechanical guard (hook)**. Run `node scripts/harness.mjs memory:lint [memory-dir] [--threshold N]` (auto-discovers the project's native auto-memory directory when omitted; brain-agnostic). Each candidate reports its recurrence evidence and guard hint (`branch-rule` / `forbidden-command` / `text-only`). **Proposals only** — never auto-promote; the human decides whether to add a rule to `.claude/project-profile/guardrails.json`, move up the `correct` prevention ladder, or mark `guard: text-only` in frontmatter.
 
 **Boundary with `wiki`**: `continuous-learning` owns *patterns* (HOW to work) and feeds/governs the wiki via §4 promotion and §5 lint; `wiki` owns *project knowledge* (WHAT is true).

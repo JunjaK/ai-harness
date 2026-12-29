@@ -28,6 +28,7 @@ const NODE_TESTS = [
   'scripts/tests/evals.test.mjs',
   'scripts/tests/harness.test.mjs',
   'scripts/tests/local-settings.test.mjs',
+  'scripts/tests/memory-lint.test.mjs',
   'scripts/tests/worktree-prune.test.mjs',
 ];
 

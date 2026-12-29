@@ -85,4 +85,18 @@ describe('scripts/harness.mjs unified CLI', () => {
       rmSync(scratch, { recursive: true, force: true });
     }
   });
+
+  it('routes memory:lint cleanly on an empty memory directory and validates --threshold', () => {
+    const scratch = mkdtempSync(join(tmpdir(), 'harness-cli-memlint-'));
+    try {
+      const ok = runCli(['memory:lint', scratch, '--root', scratch, '--json']);
+      assert.equal(ok.status, 0, ok.stdout + ok.stderr);
+      assert.equal(JSON.parse(ok.stdout).candidates.length, 0);
+
+      const bad = runCli(['memory:lint', scratch, '--threshold', '0']);
+      assert.equal(bad.status, 2);
+    } finally {
+      rmSync(scratch, { recursive: true, force: true });
+    }
+  });
 });

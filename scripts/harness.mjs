@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Unified CLI routing check, verify, verify:plant, deps:latest, worktree:prune, comments:check, local, qa-profile, agy:build, agy:install.
+// Unified CLI routing check, verify, deps:latest, worktree:prune, comments:check, memory:lint, local, qa-profile, agy:*.
 // Usage: node scripts/harness.mjs <command> [args...]
 
 import { spawnSync } from 'node:child_process';
@@ -12,6 +12,7 @@ import { buildAgyBundle, DEFAULT_AGY_INSTALL_DIR } from './lib/build-agy.mjs';
 import { checkChangedComments, checkComments } from './lib/check-comments.mjs';
 import { DEFAULT_CACHE_DIR, formatReport, lookup, packageRootOf } from './lib/deps-latest.mjs';
 import { missingLocal, parseLocal, readLocal, writeLocal } from './lib/local-settings.mjs';
+import { DEFAULT_THRESHOLD, formatLintReport, lintMemory } from './lib/memory-lint.mjs';
 import { defaultRun, discover, readOrca, removeEmptyDir, removeWorktree, repoDirs, surveyRepo } from './lib/worktree-prune.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -24,6 +25,7 @@ export const COMMANDS = [
   'deps:latest',
   'worktree:prune',
   'comments:check',
+  'memory:lint',
   'local',
   'qa-profile',
   'agy:build',
@@ -42,6 +44,7 @@ Commands:
   deps:latest      Query npm registry for compatible versions past cool-down (3d / 7d major)
   worktree:prune   List (or --apply remove) merged/closed clean worktrees safely
   comments:check   Check comment hygiene on diff lines (--base <ref>, or --all)
+  memory:lint      Flag recurring feedback memories (>=N, default 3) lacking a mechanical guard
   local            Read or update per-PC .claude/project-profile/local.json (auto git-excluded)
   qa-profile       Manage dedicated ego-browser QA profiles & holds
   agy:build        Build Antigravity plugin bundle into --out <dir> (default: _workspace/agy-bundle)
@@ -231,6 +234,116 @@ function runCommentsCheck(args) {
 }
 
 /**
+ * Run `memory:lint [memory-dir] [--dir <dir>] [--root <project-dir>] [--guardrails <path>] [--threshold <N>] [--warn-only] [--json]`.
+ * Exit codes: 0 clean (or --warn-only), 1 unguarded promotion candidates found, 2 invalid usage/config.
+ * @param {string[]} args
+ * @returns {number}
+ */
+function runMemoryLint(args) {
+  const asJson = args.includes('--json');
+  const warnOnly = args.includes('--warn-only');
+  /** @type {string[]} */
+  const positional = [];
+  /** @type {string | undefined} */
+  let memoryDir;
+  /** @type {string | undefined} */
+  let projectRoot;
+  /** @type {string | undefined} */
+  let guardrailsPath;
+  let threshold = DEFAULT_THRESHOLD;
+
+  const takeValue = (/** @type {number} */ i, /** @type {string} */ flag) => {
+    const arg = args[i];
+    const eq = arg.indexOf('=');
+    if (eq !== -1) return { value: arg.slice(eq + 1), next: i };
+    const nextVal = args[i + 1];
+    if (nextVal === undefined || nextVal.startsWith('--')) {
+      console.error(`✘ ${flag} requires a value`);
+      return null;
+    }
+    return { value: nextVal, next: i + 1 };
+  };
+
+  for (let i = 0; i < args.length; i += 1) {
+    const a = args[i];
+    if (a === '--json' || a === '--warn-only') continue;
+    if (a === '--help' || a === '-h') {
+      console.log('Usage: harness memory:lint [memory-dir] [--dir <dir>] [--root <project-dir>] [--guardrails <path>] [--threshold <N>] [--warn-only] [--json]');
+      return 0;
+    }
+    if (a === '--dir' || a.startsWith('--dir=') || a === '--memory-dir' || a.startsWith('--memory-dir=')) {
+      const flag = a.startsWith('--memory-dir') ? '--memory-dir' : '--dir';
+      const got = takeValue(i, flag);
+      if (!got) return 2;
+      memoryDir = got.value;
+      i = got.next;
+      continue;
+    }
+    if (a === '--root' || a.startsWith('--root=') || a === '--project' || a.startsWith('--project=')) {
+      const flag = a.startsWith('--project') ? '--project' : '--root';
+      const got = takeValue(i, flag);
+      if (!got) return 2;
+      projectRoot = got.value;
+      i = got.next;
+      continue;
+    }
+    if (a === '--guardrails' || a.startsWith('--guardrails=')) {
+      const got = takeValue(i, '--guardrails');
+      if (!got) return 2;
+      guardrailsPath = got.value;
+      i = got.next;
+      continue;
+    }
+    if (a === '--threshold' || a.startsWith('--threshold=') || a === '-n' || a.startsWith('-n=')) {
+      const flag = a.startsWith('-n') ? '-n' : '--threshold';
+      const got = takeValue(i, flag);
+      if (!got) return 2;
+      if (!/^\d+$/.test(got.value) || Number(got.value) < 1) {
+        console.error(`✘ ${flag} must be a positive integer (got ${JSON.stringify(got.value)})`);
+        return 2;
+      }
+      threshold = Number(got.value);
+      i = got.next;
+      continue;
+    }
+    if (a.startsWith('-')) {
+      console.error(`✘ Unknown option for memory:lint: ${a}`);
+      return 2;
+    }
+    positional.push(a);
+  }
+
+  if (positional.length > 1) {
+    console.error(`✘ Unexpected extra positional arguments: ${positional.slice(1).join(', ')}`);
+    return 2;
+  }
+  if (!memoryDir && positional.length === 1) {
+    memoryDir = positional[0];
+  }
+
+  const res = lintMemory({
+    memoryDir,
+    projectRoot: projectRoot ?? process.cwd(),
+    guardrailsPath,
+    threshold,
+  });
+
+  if (!res.ok) {
+    console.error(`✘ ${res.error}`);
+    return 2;
+  }
+
+  if (asJson) {
+    console.log(JSON.stringify(res, null, 2));
+  } else {
+    for (const line of formatLintReport(res)) console.log(line);
+  }
+
+  if (res.candidates.length > 0 && !warnOnly) return 1;
+  return 0;
+}
+
+/**
  * Run `agy:build` (writes to --out or _workspace/agy-bundle, never ~/.gemini) or `agy:install`.
  * @param {'build' | 'install'} mode
  * @param {string[]} args
@@ -412,6 +525,8 @@ export async function runHarnessCli(argv = process.argv.slice(2)) {
       return runWorktreePrune(rest);
     case 'comments:check':
       return runCommentsCheck(rest);
+    case 'memory:lint':
+      return runMemoryLint(rest);
     case 'local':
       return runLocal(rest);
     case 'agy:build':
