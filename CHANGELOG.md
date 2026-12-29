@@ -4,6 +4,22 @@ All notable changes to the **AI Harness** plugin. Distributed via the `JunjaK/ai
 
 Versions follow `MAJOR.MINOR.PATCH`: **minor** = new skill/agent/command/behavior, **patch** = fix. Pure docs/chore changes (this file, `CLAUDE.md`, `.claude/rules/`) ship without a bump.
 
+## v2.1.0 — 2026-12-30
+
+Adds a brain-agnostic, read-only `memory:lint` rule to flag recurring feedback memories (`>= N` recurrences, default `3`) that lack a matching mechanical guard, closing the feedback-to-guardrail promotion loop (#2, PR #8). The Codex adapter moves to `2.1.0` alongside the shared `hooks/session-start.mjs` diagnostic.
+
+### Added
+- **`memory:lint` CLI & library (`scripts/harness.mjs memory:lint`, `scripts/lib/memory-lint.mjs`) (#2, PR #8)**:
+  - Scans feedback memory files (`type: feedback`, nested `metadata.type: feedback`, or `feedback_*.md`) from an explicit directory or auto-discovers the project's native Claude auto-memory directory (`<CLAUDE_CONFIG_DIR>/projects/<key>/memory`, symlink-safe).
+  - Extracts recurrence counts from Korean/English prose (`N회 재발`, `N번째 재발`, `recurred N times`, etc.), explicit frontmatter counters, and recurrence history lists (`## 재발 이력`, `## Recurrence History`) while filtering false positives (retries, conditional thresholds like `3회 이상 재발 시`, zero counts, fenced/inline code, non-feedback memories, and inactive/acknowledged entries).
+  - Classifies each candidate with a guard hint (`branch-rule` / `브랜치 규약`, `forbidden-command` / `금지 명령`, or `text-only` / `표현 불가=텍스트 유지`) and checks existing coverage against `.claude/project-profile/guardrails.json` (`repos.*.branches`, `forbiddenCommands`) and `.claude/settings*.json` (`permissions.deny` `Bash(...)`).
+  - Proposals only (never auto-promotes or mutates files); supports `--threshold <N>`, `--dir`, `--root`, `--guardrails`, `--warn-only`, and `--json`, exiting `0` (clean / `--warn-only`), `1` (unguarded candidates found), or `2` (usage/config error).
+  - Added `scripts/tests/memory-lint.test.mjs` (registered in `scripts/run-tests.mjs`), extending Node tests to 119 passing tests.
+- **Offline `SessionStart` nudge (`hooks/session-start.mjs`)**: added `describeMemoryLint` to surface a one-line `[memory-lint]` hint when unguarded recurring feedback memories exist for the project (silent when clean or no auto-memory directory exists).
+
+### Changed
+- Documented `memory:lint` promotion guidance in `skills/continuous-learning/SKILL.md` (§5), `skills/correct/SKILL.md` (Step 1), `commands/docs-sweep.md`, and `README.md`.
+
 ## v2.0.1 — 2026-12-24
 
 Fixes a `v2.0.0` Codex plugin cache packaging regression where cached Codex hooks failed with `ERR_MODULE_NOT_FOUND` (PR #6).

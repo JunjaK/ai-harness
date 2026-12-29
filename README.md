@@ -367,11 +367,11 @@ junjak-ai-harness/
 │   ├── jev.mjs · jev_server.py  # Jev / Gemini Decision 2 MCP server
 │   └── tests/
 ├── scripts/
-│   ├── harness.mjs              # Unified CLI (check, verify, verify:plant, deps:latest, worktree:prune, comments:check, local, qa-profile, agy:build, agy:install)
+│   ├── harness.mjs              # Unified CLI (check, verify, verify:plant, deps:latest, worktree:prune, comments:check, memory:lint, local, qa-profile, agy:build, agy:install)
 │   ├── check.mjs                # Manifest, skill (24KB), reference, and temp-dir agy bundle validator
 │   ├── build-agy.mjs            # Antigravity bundle builder CLI
 │   ├── run-tests.mjs            # Unified Node + Python + Shell test runner
-│   └── lib/                     # build-agy, check-comments, check-manifests, check-skills, deps-latest, frontmatter, local-settings, semver-lite, worktree-prune
+│   └── lib/                     # build-agy, check-comments, check-manifests, check-skills, deps-latest, frontmatter, local-settings, memory-lint, semver-lite, worktree-prune
 ├── templates/
 │   └── eslint/harness-rules.mjs # Generic FE safety ESLint flat-config rules (TS, React, Vue, E2E)
 ├── evals/                       # Lightweight with/without Δ skill ablation suite (verify, correct, deps, worktree, erd)
@@ -385,7 +385,11 @@ Plugins cannot inject `CLAUDE.md` into user projects. The `CLAUDE.md` at this re
 
 ## Changelog
 
-Full history: [CHANGELOG.md](./CHANGELOG.md). **Latest: v2.0.1** — fixes Codex plugin cache
+Full history: [CHANGELOG.md](./CHANGELOG.md). **Latest: v2.1.0** — adds brain-agnostic, read-only
+`harness.mjs memory:lint` (`scripts/lib/memory-lint.mjs`) to warn on recurring feedback memories
+(`>= N` recurrences, default `3`) lacking a matching `guardrails.json` or `permissions.deny` guard,
+with guard hints (`branch-rule` / `forbidden-command` / `text-only`), offline `SessionStart` nudge,
+and skill/doc integration (#2, PR #8). v2.0.1: fixes Codex plugin cache
 packaging (`ERR_MODULE_NOT_FOUND` on cached hooks) by packaging from repo root
 (`.codex-plugin/plugin.json`, `codex/hooks.json` calling `hooks/*.mjs --codex` directly) and adds
 an isolated Codex bundle hook smoke check to `scripts/check.mjs` and CI (PR #6). v2.0.0: three-stage architectural
