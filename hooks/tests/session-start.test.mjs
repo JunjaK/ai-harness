@@ -13,10 +13,12 @@ import {
   buildSessionDiagnostics,
   describeDeps,
   describeGuardrails,
+  describeMemoryLint,
   describeMise,
   describeStaleDocs,
   describeWorktrees,
 } from '../session-start.mjs';
+import { projectMemoryKeys } from '../../scripts/lib/memory-lint.mjs';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const PRESETS = join(REPO_ROOT, 'hooks', 'guardrails', 'presets');
@@ -102,6 +104,18 @@ describe('session-start offline diagnostics', () => {
       assert.match(combined, /\[deps\]/);
       assert.match(combined, /\[docs-sweep\]/);
       assert.match(combined, /\[guardrails\]/);
+
+      // memory-lint: silent without memory dir, nudges when unguarded recurring feedback exists
+      const claudeHome = join(dir, '.fake-claude');
+      assert.deepEqual(describeMemoryLint(dir, { env: { CLAUDE_CONFIG_DIR: claudeHome } }), []);
+      const memDir = join(claudeHome, 'projects', projectMemoryKeys(dir)[0], 'memory');
+      mkdirSync(memDir, { recursive: true });
+      writeFileSync(
+        join(memDir, 'feedback_full_test.md'),
+        '---\nname: no-full-test\ntype: feedback\n---\n`pnpm test` 전체 실행 금지 (4회 재발)\n',
+      );
+      const memNotice = describeMemoryLint(dir, { env: { CLAUDE_CONFIG_DIR: claudeHome } });
+      assert.match(memNotice[0] ?? '', /\[memory-lint\] 1 recurring feedback memory file\(s\).*memory:lint/);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

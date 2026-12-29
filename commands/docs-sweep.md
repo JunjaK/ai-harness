@@ -56,5 +56,6 @@ Warnings: <collection docs found outside their bucket, if any>
 
 ## Related
 - `docs-lifecycle` skill — owns the layout, the 6 invariants, and this Sweep & Lint routine
-- `hooks/session-start.sh` — detection nudge that points here
+- `hooks/session-start.mjs` — detection nudge that points here and to `harness.mjs memory:lint`
+- `harness.mjs memory:lint` — companion lint for recurring feedback memories (`>= 3` recurrences) lacking a mechanical guard
 - `handoff` skill — handoffs are reaped under the keep-latest-per-stream rule

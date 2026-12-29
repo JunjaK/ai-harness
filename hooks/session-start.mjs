@@ -8,6 +8,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { readProject } from '../scripts/lib/deps-latest.mjs';
+import { DEFAULT_THRESHOLD, lintMemory } from '../scripts/lib/memory-lint.mjs';
 import { parseWorktreeList } from '../scripts/lib/worktree-prune.mjs';
 import { agyCwd, agySessionStartOutput } from './lib/agy-io.mjs';
 import { findGuardrailsConfig } from './lib/bash-judge.mjs';
@@ -243,6 +244,25 @@ export function describeWorktrees(projectDir, { minCount = WORKTREE_NOTICE_MIN, 
 }
 
 /**
+ * Surface unguarded recurring feedback memories (`>= threshold`) in the project's native auto-memory dir.
+ * Read-only and silent when no auto-memory dir or no promotion candidates exist.
+ * @param {string} projectDir
+ * @param {{ env?: NodeJS.ProcessEnv, threshold?: number }} [options]
+ * @returns {string[]}
+ */
+export function describeMemoryLint(projectDir, { env = process.env, threshold = DEFAULT_THRESHOLD } = {}) {
+  const res = lintMemory({
+    projectRoot: projectDir,
+    claudeConfigDir: env.CLAUDE_CONFIG_DIR,
+    threshold,
+  });
+  if (!res.ok || res.candidates.length === 0) return [];
+  return [
+    `[memory-lint] ${res.candidates.length} recurring feedback memory file(s) (>=${threshold}x) lack a matching guard — run \`harness.mjs memory:lint\` to review promotion candidates.`,
+  ];
+}
+
+/**
  * Build the combined offline SessionStart diagnostic block (empty string when nothing applies).
  * @param {{ projectDir: string, pluginRoot?: string, env?: NodeJS.ProcessEnv, now?: number, run?: Runner }} options
  * @returns {string}
@@ -260,6 +280,7 @@ export function buildSessionDiagnostics({
     ...describeStaleDocs(projectDir, { now }),
     ...describeGuardrails(projectDir, { pluginRoot }),
     ...describeWorktrees(projectDir, { run }),
+    ...describeMemoryLint(projectDir, { env }),
   ];
   return lines.join('\n');
 }
